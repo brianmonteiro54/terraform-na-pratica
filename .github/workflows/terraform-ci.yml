@@ -308,6 +308,10 @@ jobs:
     defaults:
       run:
         working-directory: ${{ env.TF_DIR }}
+    # Contagem de achados, para o resumo do CI Gate.
+    outputs:
+      checkov_failed: ${{ steps.eval.outputs.checkov_failed }}
+      trivy_failed: ${{ steps.eval.outputs.trivy_failed }}
 
     steps:
       - name: Checkout
@@ -334,9 +338,10 @@ jobs:
       - name: Install Checkov
         run: pip install "checkov==${CHECKOV_VERSION}" --quiet
 
-      # continue-on-error nos dois scanners: um achado do Checkov não impede o
-      # Trivy de rodar nem o comentário de sair. Quem reprova o job é o
-      # "Evaluate results", no fim.
+      # Achado não reprova passo nenhum: os dois scanners terminam com sucesso e
+      # o "Evaluate results" transforma achado em warning. O continue-on-error
+      # cobre o scanner que quebra de verdade: o resto do job roda e o Evaluate
+      # reprova.
       - name: Run Checkov
         id: checkov
         continue-on-error: true
@@ -362,10 +367,14 @@ jobs:
           CHECKOV_EXIT_CODE=${PIPESTATUS[0]}
           echo "exitcode=$CHECKOV_EXIT_CODE" >> "$GITHUB_OUTPUT"
 
-          if [ "$CHECKOV_EXIT_CODE" -ne 0 ]; then
-            echo "❌ Checkov encontrou falhas críticas de segurança."
-            exit "$CHECKOV_EXIT_CODE"
+          # O exit 1 do Checkov tanto pode ser achado quanto erro. Quem separa é
+          # o relatório: se ele existe, conta os checks que falharam; se não
+          # existe, o Checkov quebrou e o passo falha.
+          if ! FAILED=$(jq '[ (if type == "array" then .[] else . end) | .summary.failed // 0 ] | add // 0' checkov-report.json 2>/dev/null); then
+            echo "::error::O Checkov não gerou o checkov-report.json (exit ${CHECKOV_EXIT_CODE})."
+            exit 1
           fi
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
 
       - name: Upload Checkov report
         if: always()
@@ -408,6 +417,8 @@ jobs:
             echo "ignorefile=${TF_DIR}/.trivyignore" >> "$GITHUB_OUTPUT"
           fi
 
+      # exit-code 0: achado não falha o passo. A contagem sai da tabela, no
+      # "Evaluate results". Falha aqui só quando o Trivy quebra.
       - name: Run Trivy IaC scanner (Table)
         id: trivy
         continue-on-error: true
@@ -418,7 +429,7 @@ jobs:
           trivy-config: ${{ env.TF_DIR }}/trivy.yaml
           trivyignores: ${{ steps.trivycfg.outputs.ignorefile }}
           severity: ${{ env.SCAN_SEVERITY }}
-          exit-code: '1'
+          exit-code: '0'
           format: 'table'
           output: ${{ env.TF_DIR }}/trivy_output.txt
           version: 'v0.69.3'
@@ -460,19 +471,71 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      # Achado vira warning e o job passa. O job só falha quando um scanner
+      # quebrou ou nem rodou, porque aí não existe resultado para avaliar.
+      - name: Evaluate results
+        id: eval
+        if: ${{ !cancelled() }}
+        env:
+          CHECKOV_OUTCOME: ${{ steps.checkov.outcome }}
+          CHECKOV_FAILED: ${{ steps.checkov.outputs.failed }}
+          TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
+        run: |
+          # Trivy: soma as linhas "Failures: N" da tabela, que já vem filtrada
+          # pelo SCAN_SEVERITY.
+          TRIVY_FAILED=""
+          if [[ "$TRIVY_OUTCOME" == "success" && -f trivy_output.txt ]]; then
+            TRIVY_FAILED=$(sed -nE 's/^[[:space:]]*Failures: ([0-9]+).*/\1/p' trivy_output.txt | awk '{ s += $1 } END { print s + 0 }')
+          fi
+
+          # Estado de cada scanner: ok, findings, error ou skipped.
+          state() {
+            if [[ -z "$1" || "$1" == "skipped" ]]; then echo skipped
+            elif [[ "$1" != "success" || -z "$2" ]]; then echo error
+            elif (( $2 > 0 )); then echo findings
+            else echo ok
+            fi
+          }
+          CHECKOV_STATE=$(state "$CHECKOV_OUTCOME" "$CHECKOV_FAILED")
+          TRIVY_STATE=$(state "$TRIVY_OUTCOME" "$TRIVY_FAILED")
+          # Contagem só existe quando o scanner rodou; senão fica vazia ("?").
+          count() { if [[ "$1" == ok || "$1" == findings ]]; then echo "$2"; fi; }
+          {
+            echo "checkov_state=$CHECKOV_STATE"
+            echo "checkov_failed=$(count "$CHECKOV_STATE" "$CHECKOV_FAILED")"
+            echo "trivy_state=$TRIVY_STATE"
+            echo "trivy_failed=$(count "$TRIVY_STATE" "$TRIVY_FAILED")"
+          } >> "$GITHUB_OUTPUT"
+
+          report() {
+            case "$2" in
+              ok)       echo "✅ $1: nenhum achado" ;;
+              findings) echo "::warning title=$1::$3 achado(s) de segurança. Não bloqueia, mas revise o relatório nos artefatos do run e na aba Security." ;;
+              skipped)  echo "::error title=$1::Não rodou porque um passo anterior falhou. A causa é o primeiro passo vermelho deste job."; return 1 ;;
+              *)        echo "::error title=$1::O scanner falhou ao executar. Veja o log do passo dele."; return 1 ;;
+            esac
+          }
+          OK=true
+          report Checkov "$CHECKOV_STATE" "${CHECKOV_FAILED:-0}" || OK=false
+          report Trivy "$TRIVY_STATE" "${TRIVY_FAILED:-0}" || OK=false
+          if [[ "$OK" != "true" ]]; then
+            exit 1
+          fi
+
       - name: Comment PR — Security
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/github-script@v8
         env:
-          CHECKOV_OUTCOME: ${{ steps.checkov.outcome }}
-          TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
+          CHECKOV_STATE: ${{ steps.eval.outputs.checkov_state }}
+          TRIVY_STATE: ${{ steps.eval.outputs.trivy_state }}
+          TRIVY_FAILED: ${{ steps.eval.outputs.trivy_failed }}
         with:
           script: |
             const fs = require('fs');
             const path = require('path');
             const dir = process.env.TF_DIR;
-            const checkovStatus = process.env.CHECKOV_OUTCOME;
-            const trivyStatus   = process.env.TRIVY_OUTCOME;
+            const checkovState = process.env.CHECKOV_STATE;
+            const trivyState   = process.env.TRIVY_STATE;
 
             let checkovSummary = '_Relatório não disponível_';
             try {
@@ -491,24 +554,23 @@ jobs:
               console.log(`Checkov report parse error: ${e.message}`);
             }
 
-            let trivySummary = '_Relatório não disponível_';
-            try {
-              const trivyOutput = fs.readFileSync(path.join(dir, 'trivy_output.txt'), 'utf8');
-              const totalLine = trivyOutput.split('\n').find(l => l.includes('Total:'));
-              trivySummary = totalLine ? totalLine.trim() : (trivyStatus === 'success' ? 'Nenhum finding' : 'Ver output');
-            } catch (e) {
-              trivySummary = trivyStatus === 'success' ? 'Nenhum finding' : 'Ver aba Security';
-            }
+            // A tabela do Trivy para misconfig não tem linha "Total:". A
+            // contagem vem do "Evaluate results".
+            const trivySummary = {
+              ok: 'Nenhum finding',
+              findings: `${process.env.TRIVY_FAILED} finding(s) ${process.env.SCAN_SEVERITY}`,
+            }[trivyState] || 'Ver o log do job';
 
-            const icon = (s) => s === 'success' ? '✅' : '⚠️';
+            const icon  = (s) => ({ ok: '✅', findings: '⚠️' })[s] || '❌';
+            const label = (s) => ({ ok: 'success', findings: 'warning', skipped: 'skipped' })[s] || 'error';
 
             const body = [
               '## 🔒 Security Scanning',
               '',
               '| Scanner | Status | Detalhes |',
               '|---------|--------|----------|',
-              `| Checkov | ${icon(checkovStatus)} \`${checkovStatus}\` | ${checkovSummary} |`,
-              `| Trivy   | ${icon(trivyStatus)} \`${trivyStatus}\`   | ${trivySummary} |`,
+              `| Checkov | ${icon(checkovState)} \`${label(checkovState)}\` | ${checkovSummary} |`,
+              `| Trivy   | ${icon(trivyState)} \`${label(trivyState)}\`   | ${trivySummary} |`,
               '',
               '> Findings de segurança são **warnings** — não bloqueiam merge, mas exigem revisão.',
               '',
@@ -533,25 +595,6 @@ jobs:
             } else {
               await github.rest.issues.createComment({ ...params, issue_number: context.issue.number });
             }
-
-      # Mantém o resultado do job como "failure" quando há achado, para o CI Gate
-      # registrar o aviso. Scanner que nem rodou também não é "OK".
-      - name: Evaluate results
-        if: ${{ !cancelled() }}
-        env:
-          CHECKOV_OUTCOME: ${{ steps.checkov.outcome }}
-          TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
-        run: |
-          if [[ "$CHECKOV_OUTCOME" == "success" && "$TRIVY_OUTCOME" == "success" ]]; then
-            echo "✅ Security OK"
-            exit 0
-          fi
-          if [[ "$CHECKOV_OUTCOME" == "skipped" || "$TRIVY_OUTCOME" == "skipped" ]]; then
-            echo "::error::Scanner não rodou (Checkov=${CHECKOV_OUTCOME}, Trivy=${TRIVY_OUTCOME}): um passo anterior falhou. A causa é o primeiro passo vermelho deste job."
-          else
-            echo "::error::Achados de segurança: Checkov=${CHECKOV_OUTCOME}, Trivy=${TRIVY_OUTCOME}. Veja os relatórios e a aba Security."
-          fi
-          exit 1
 
   # ===========================================================================
   # Job 4: Infracost — Cost Estimate (PRs only)
@@ -769,13 +812,16 @@ jobs:
 
     steps:
       - name: Evaluate gate
+        env:
+          CHECKOV_FAILED: ${{ needs.security.outputs.checkov_failed }}
+          TRIVY_FAILED: ${{ needs.security.outputs.trivy_failed }}
         run: |
           echo "══════════════════════════════════════════════════"
           echo "   RESULTADOS DO CI"
           echo "══════════════════════════════════════════════════"
           echo "  Lint & Format : ${{ needs.lint-format.result }}"
           echo "  Validate      : ${{ needs.validate.result }}"
-          echo "  Security      : ${{ needs.security.result }}"
+          echo "  Security      : ${{ needs.security.result }} (achados: Checkov ${CHECKOV_FAILED:-?}, Trivy ${TRIVY_FAILED:-?})"
           echo "  Infracost     : ${{ needs.infracost.result }}"
           echo "══════════════════════════════════════════════════"
 
@@ -791,8 +837,10 @@ jobs:
             BLOCKING_FAILED=true
           fi
 
+          # Achado já vira warning no próprio job. Aqui, failure quer dizer que
+          # um scanner quebrou e nada foi avaliado.
           if [[ "${{ needs.security.result }}" == "failure" ]]; then
-            echo "::warning::Security scan encontrou findings — revisão obrigatória"
+            echo "::warning::Security Scanning falhou: um scanner quebrou ou não rodou, então os achados não foram avaliados."
           fi
 
           if [[ "${{ needs.infracost.result }}" == "failure" ]]; then
@@ -819,6 +867,6 @@ jobs:
           |-----|-----------|------|
           | Lint & Format | \`${{ needs.lint-format.result }}\` | 🔒 Bloqueante |
           | Validate      | \`${{ needs.validate.result }}\`    | 🔒 Bloqueante |
-          | Security      | \`${{ needs.security.result }}\`    | ⚠️ Aviso |
+          | Security      | \`${{ needs.security.result }}\` · achados: Checkov ${{ needs.security.outputs.checkov_failed || '?' }}, Trivy ${{ needs.security.outputs.trivy_failed || '?' }} | ⚠️ Aviso |
           | Infracost     | \`${{ needs.infracost.result }}\`   | 💰 Informativo |
           EOF
