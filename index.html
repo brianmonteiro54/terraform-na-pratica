@@ -599,7 +599,7 @@ terraform apply tfplan</pre></div>
 </section>
 
 <section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5" data-anim="grafo"
-  data-notes="A animação monta o grafo na ordem das dependências. O recado prático: você não controla a ordem com a posição no arquivo, controla com referência entre recursos.">
+  data-notes="Este é o grafo do laboratório 01, que você vai rodar na demonstração: os mesmos nomes de recurso. O recado prático: você não controla a ordem com a posição no arquivo, controla com referência entre recursos. E o depends_on do laboratório é a exceção que prova a regra: a instância precisa da rota pronta para o script de boot alcançar a internet, mas não referencia ela, então o Terraform precisa ser avisado.">
   <div class="kicker">Por que a ordem funciona</div>
   <h1>O grafo de dependências</h1>
   <div class="cols">
@@ -613,13 +613,13 @@ terraform apply tfplan</pre></div>
     </ul>
     <div>
       <div class="dag">
-        <div class="lvl"><span class="nd" data-g="1">aws_vpc.main</span></div>
+        <div class="lvl"><span class="nd" data-g="1">aws_vpc.lab</span></div>
         <div class="ln"></div>
-        <div class="lvl"><span class="nd" data-g="2">aws_subnet.a</span><span class="nd" data-g="2">aws_subnet.b</span></div>
+        <div class="lvl"><span class="nd" data-g="2">aws_internet_gateway.lab</span><span class="nd" data-g="2">aws_subnet.publica</span></div>
         <div class="ln"></div>
-        <div class="lvl"><span class="nd" data-g="3">aws_security_group.app</span></div>
+        <div class="lvl"><span class="nd" data-g="3">aws_route_table.publica</span><span class="nd" data-g="3">aws_security_group.web</span></div>
         <div class="ln"></div>
-        <div class="lvl"><span class="nd" data-g="4">aws_instance.api</span></div>
+        <div class="lvl"><span class="nd" data-g="4">aws_instance.web</span></div>
       </div>
       <div class="anim-cap">o grafo nasce das referências entre recursos</div>
     </div>
@@ -715,7 +715,7 @@ terraform apply tfplan</pre></div>
 </section>
 
 <section class="slide codeslide" data-mod="Módulo 04 · Escrevendo bem" data-min="2.5"
-  data-notes="Duas ideias: um diretório é um estado e um raio de dano, e módulo é função. O erro comum é criar módulo para um recurso só, o que só acrescenta indireção.">
+  data-notes="Duas ideias: um diretório é um estado e um raio de dano, e módulo é função. O erro comum é criar módulo para um recurso só, o que só acrescenta indireção. No laboratório 02 esta estrutura existe de verdade, e a rede vem de um módulo externo pinado por commit, não por branch.">
   <div class="kicker">Organização</div>
   <h1>Estrutura e módulos</h1>
   <div class="cols code">
@@ -783,7 +783,7 @@ output "endpoint" {
 </section>
 
 <section class="slide" data-mod="Módulo 04 · Escrevendo bem" data-min="3" data-anim="foreach"
-  data-notes="A armadilha clássica, e a animação prova na tela. Remover o item do meio de uma lista com count reindexa tudo depois dele: o terceiro recurso é destruído e recriado sem você pedir. Com for_each a chave é o nome, e só o removido sai.">
+  data-notes="A armadilha clássica, e a animação prova na tela. Remover o item do meio de uma lista com count reindexa tudo depois dele: o terceiro recurso é destruído e recriado sem você pedir. Com for_each a chave é o nome, e só o removido sai. No laboratório 02 isso aparece nas regras do grupo de segurança, indexadas por nome: acrescentar ssh não toca na regra http que já existe.">
   <div class="kicker">A armadilha que destrói recurso</div>
   <h1>count ou for_each</h1>
   <div class="cols even" style="flex:0 0 auto">
@@ -877,11 +877,11 @@ resource "aws_s3_bucket" "b" {
   <div class="cols even" style="align-items:center">
     <div>
       <ol>
-        <li>O primeiro <strong>plan</strong> e o primeiro <strong>apply</strong>: uma EC2 nasce sem ninguém clicar</li>
+        <li>O primeiro <strong>plan</strong>: sete recursos do zero, a rede inteira e a máquina</li>
         <li>O <strong>estado</strong> por dentro: o id real do recurso, e o resto do arquivo</li>
         <li><strong>Drift</strong>: mudo a tag no console e o plan quer desfazer a minha mão</li>
         <li><strong>forces replacement</strong>: mudo o script de boot e a máquina é recriada</li>
-        <li>O mesmo recurso com <strong>módulo, estado remoto e pipeline</strong></li>
+        <li>A mesma coisa com <strong>módulo externo, estado remoto e pipeline</strong></li>
       </ol>
     </div>
     <div class="term">
@@ -910,7 +910,7 @@ $ terraform apply tfplan       # o plano aprovado
   <h1>Obrigado.<br>Vamos às perguntas.</h1>
   <div class="rule" style="width:200px;height:8px;background:var(--fiap);margin:22px 0 6px;position:relative;z-index:2"></div>
   <div class="links">
-    <div><b>Para praticar hoje</b> · dois exemplos: a primeira EC2 e a mesma EC2 com pipeline</div>
+    <div><b>Para praticar hoje</b> · a rede e a máquina na mão, e a mesma coisa com módulos</div>
     <div class="mono" style="color:var(--cy);font-size:17px">github.com/brianmonteiro54/terraform-na-pratica</div>
     <div style="margin-top:8px"><b>Para ir além</b> · módulos versionados · terraform test · política no CI · import em massa</div>
     <div><b>Leitura</b> · developer.hashicorp.com/terraform/language · registry.terraform.io</div>
@@ -1115,11 +1115,11 @@ $ terraform apply tfplan       # o plano aprovado
         A.at(800,  function(){ acende(1);
                                A.cap(s, 'a <b>vpc</b> não referencia ninguém: é a primeira'); });
         A.at(2400, function(){ fecha(1); acende(2);
-                               A.cap(s, 'as duas <b>subnets</b> referenciam a vpc. Entre si não dependem: sobem em paralelo'); });
+                               A.cap(s, 'o <b>gateway</b> e a <b>subnet</b> só dependem da vpc. Entre si não dependem: sobem em paralelo'); });
         A.at(4200, function(){ fecha(2); acende(3);
-                               A.cap(s, 'o <b>security group</b> também sai da vpc'); });
+                               A.cap(s, 'a <b>rota</b> precisa do gateway, o <b>grupo de segurança</b> precisa da vpc: também em paralelo'); });
         A.at(5800, function(){ fecha(3); acende(4);
-                               A.cap(s, 'a <b>instância</b> usa subnet e security group: só pode ser a última'); });
+                               A.cap(s, 'a <b>instância</b> usa subnet e grupo de segurança: só pode ser a última'); });
         A.at(7500, function(){ fecha(4);
                                A.cap(s, 'nada disso veio da ordem no arquivo. Veio das <b>referências</b>', 'ok'); });
         A.at(9400, function(){ limpa();
