@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terraform na Prática · Pós Tech FIAP | SOAT</title>
+<style>
+/* ============================================================
+   TEMA FIAP / POS TECH
+   magenta FIAP .......... #ED145B
+   grafite / preto ....... #0A0A0F
+   ciano POS TECH ........ #00D9D1 (uso pontual)
+   ============================================================ */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --fiap:#ED145B; --fiap2:#FF4D86; --fiap-dim:rgba(237,20,91,.12);
+  --cy:#00D9D1;
+  --ink:#0A0A0F; --ink2:#14151C; --ink3:#1E202A;
+  --paper:#F5F6F8; --card:#fff; --line:#E2E5EB;
+  --txt:#14151A; --txt2:#2A2C36; --muted:#5C6070; --mutedD:#9AA2B8;
+  --ff:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --fm:ui-monospace,"JetBrains Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+}
+html,body{height:100%}
+body{background:#04040A;font-family:var(--ff);color:var(--txt);overflow:hidden;-webkit-font-smoothing:antialiased}
+
+/* ---------- palco ---------- */
+#deck{position:absolute;inset:0;display:grid;place-items:center}
+#stage{width:1280px;height:720px;position:relative;transform-origin:center center;
+  background:var(--paper);box-shadow:0 24px 70px rgba(0,0,0,.65);overflow:hidden}
+.slide{position:absolute;inset:0;display:none;flex-direction:column;
+  padding:54px 72px 70px;background:var(--paper)}
+.slide.is-active{display:flex}
+/* assinatura visual: faixa magenta na borda esquerda dos slides claros */
+.slide:not(.dark)::before{content:"";position:absolute;left:0;top:0;bottom:0;width:9px;
+  background:var(--fiap);z-index:4}
+
+/* ---------- tipografia base ---------- */
+.kicker{font-size:13.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--fiap);font-weight:700}
+h1{font-size:44px;line-height:1.08;letter-spacing:-.022em;font-weight:800;color:#0E0F14;margin:12px 0 24px}
+h1.sm{font-size:38px}
+.label{color:var(--fiap);font-weight:700;font-size:18px;margin-bottom:14px;letter-spacing:.01em}
+.lead{font-size:22px;line-height:1.45;color:var(--txt2)}
+.foot-note{margin-top:auto;font-size:17px;color:var(--muted);font-style:italic}
+.hl{background:var(--fiap-dim);color:#B00E45;font-weight:700;padding:0 5px;border-radius:2px}
+strong{color:#0E0F14}
+
+ul.b{list-style:none;display:grid;gap:13px;align-content:start}
+ul.b li{position:relative;padding-left:26px;font-size:20.5px;line-height:1.36;color:var(--txt2)}
+ul.b li::before{content:"";position:absolute;left:0;top:.5em;width:9px;height:9px;background:var(--fiap)}
+ul.b.tight li{font-size:19px}
+ul.b.sm li{font-size:18px;line-height:1.34}
+ul.b li em{color:var(--muted)}
+
+.cols{display:grid;grid-template-columns:1.22fr .88fr;gap:38px;flex:1;align-items:start;min-height:0}
+.cols.even{grid-template-columns:1fr 1fr}
+.cols.wide{grid-template-columns:1.5fr .7fr}
+.cols.code{grid-template-columns:1.45fr .65fr}
+
+/* ---------- painéis / cards ---------- */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:24px 26px}
+.panel h3{font-size:18px;font-weight:800;color:#0E0F14;margin-bottom:14px}
+.panel.dk{background:var(--ink);border-color:var(--ink);color:#EDEFF5}
+.panel.dk h3{color:#fff}
+.panel .tag{font-size:12px;letter-spacing:.26em;text-transform:uppercase;color:var(--fiap);font-weight:700;display:block;margin-bottom:10px}
+.panel.dk .tag{color:var(--cy)}
+.panel p{font-size:17px;line-height:1.45;color:var(--muted)}
+.panel.dk p{color:#B9C0D2}
+.panel .big{font-size:56px;font-weight:800;letter-spacing:-.03em;color:var(--fiap);line-height:1}
+.panel.dk .big{color:#fff}
+.panel .kv{display:grid;gap:11px}
+.panel .kv div{font-size:16.5px;line-height:1.35;color:var(--muted);border-left:3px solid var(--fiap);padding-left:12px}
+.panel.dk .kv div{color:#B9C0D2;border-color:var(--cy)}
+.panel .kv b{display:block;color:#0E0F14;font-size:17px}
+.panel.dk .kv b{color:#fff}
+
+/* lista dentro de painel ou cartão escuro em slide claro:
+   sem isto o texto herda a cor do tema claro e fica ilegível */
+.panel.dk ul.b li,
+.card.dk ul.b li{color:#C7CEDF}
+.panel.dk ul.b li strong, .panel.dk ul.b li b,
+.card.dk ul.b li strong, .card.dk ul.b li b{color:#fff}
+.panel.dk ul.b li::before,
+.card.dk ul.b li::before{background:var(--cy)}
+.panel.dk ul.b li em,
+.card.dk ul.b li em{color:#949CB2}
+.panel.dk ol li, .card.dk ol li{color:#C7CEDF}
+.panel.dk .foot-note, .card.dk .foot-note{color:#949CB2}
+
+.grid{display:grid;gap:16px;flex:1;min-height:0;align-content:start}
+.grid.auto{flex:0 0 auto}
+.grid.c2{grid-template-columns:1fr 1fr}
+.grid.c3{grid-template-columns:repeat(3,1fr)}
+.grid.c4{grid-template-columns:repeat(4,1fr)}
+.grid.c5{grid-template-columns:repeat(5,1fr)}
+.grid.r2{grid-template-rows:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--fiap);
+  border-radius:3px;padding:20px 22px}
+.card .n{font-size:30px;font-weight:800;color:var(--fiap);line-height:1;letter-spacing:-.02em}
+.card h3{font-size:19.5px;font-weight:800;color:#0E0F14;margin:0 0 8px}
+.card p{font-size:16.5px;line-height:1.4;color:var(--muted)}
+.card.dk{background:var(--ink);border-color:var(--ink);border-left-color:var(--cy)}
+.card.dk h3{color:#fff}.card.dk p{color:#B9C0D2}
+.card.ok{border-left-color:#0E9F6E}
+.card.warn{border-left-color:#E3A008}
+
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;flex:1;align-content:start}
+.steps.s3{grid-template-columns:repeat(3,1fr)}
+.step{background:var(--card);border:1px solid var(--line);padding:22px 20px;border-radius:3px}
+.step .n{font-size:52px;font-weight:800;color:var(--fiap);line-height:.95;letter-spacing:-.03em}
+.step h3{font-size:18.5px;font-weight:800;margin:10px 0 8px;color:#0E0F14}
+.step p{font-size:16px;line-height:1.4;color:var(--muted)}
+
+/* ---------- tabela ---------- */
+table{width:100%;border-collapse:collapse;font-size:17.5px;background:#fff;border:1px solid var(--line)}
+th{background:var(--ink);color:#fff;text-align:left;padding:13px 16px;font-size:16.5px;font-weight:700}
+td{padding:12px 16px;border-bottom:1px solid var(--line);color:var(--txt2);vertical-align:top;line-height:1.35}
+tr:last-child td{border-bottom:0}
+tbody tr:nth-child(even) td{background:#FAFBFC}
+td b{color:#0E0F14}
+td.mono,.mono{font-family:var(--fm);font-size:15.5px}
+.tbl-sm table{font-size:16px}.tbl-sm td{padding:10px 14px}.tbl-sm th{padding:11px 14px;font-size:15.5px}
+
+/* ---------- código ---------- */
+pre{background:var(--ink);color:#E7E9F0;font-family:var(--fm);font-size:16px;line-height:1.52;
+  padding:20px 22px;border-radius:4px;border-left:4px solid var(--fiap);overflow:hidden;
+  white-space:pre;tab-size:2}
+pre.sm{font-size:14.2px;line-height:1.5}
+pre.xs{font-size:13px;line-height:1.48}
+pre.xxs{font-size:12.4px;line-height:1.44}
+/* slide dedicado a código: menos respiro no cabeçalho, mais altura útil */
+.slide.codeslide{padding:42px 64px 58px}
+.slide.codeslide h1{font-size:33px;margin:8px 0 16px}
+.slide.codeslide .cols{gap:30px}
+.slide.codeslide .label{font-size:16.5px;margin-bottom:10px}
+/* cartão compacto: para slides com quatro linhas de cartões */
+.slide.tight .card{padding:13px 18px}
+.slide.tight .card h3{font-size:18px;margin-bottom:5px}
+.slide.tight .card p{font-size:15.5px;line-height:1.36}
+.slide.tight .card .n{font-size:26px}
+/* agenda: 8 blocos em 4 linhas pedem cartão mais compacto */
+.slide.agenda .card{padding:14px 20px}
+.slide.agenda .card h3{font-size:18.5px;margin-bottom:6px}
+.slide.agenda .card p{font-size:15.8px;line-height:1.38}
+pre .cmt{color:#6E7D9B;font-style:italic}
+pre .str{color:#8BE4A8}
+pre .num{color:#F6C76B}
+pre .kw{color:#FF7CA8;font-weight:600}
+pre .key{color:#6FD9FF}
+.term{background:#07070C;border:1px solid #23252F;border-radius:6px;overflow:hidden}
+.term .bar{display:flex;gap:7px;padding:10px 14px;background:#111218;border-bottom:1px solid #23252F}
+.term .bar i{width:11px;height:11px;border-radius:50%;background:#3A3D4A;display:block}
+.term .bar i:first-child{background:var(--fiap)}
+.term pre{border-left:0;border-radius:0;background:transparent;padding:16px 18px}
+
+/* ---------- slides escuros ---------- */
+.slide.dark{background:var(--ink);color:#fff}
+.slide.dark h1{color:#fff}
+.slide.dark .lead{color:#C3CADC}
+.slide.dark ul.b li{color:#D4D9E6}
+.slide.dark ul.b li::before{background:var(--fiap)}
+.slide.dark .kicker{color:var(--cy)}
+.slide.dark .label{color:var(--cy)}
+.slide.dark .panel{background:#15161E;border-color:#262935;color:#E7E9F0}
+.slide.dark .panel h3{color:#fff}
+.slide.dark .panel p{color:#B9C0D2}
+.slide.dark table{background:#15161E;border-color:#262935}
+.slide.dark th{background:#000}
+.slide.dark td{color:#D4D9E6;border-color:#262935}
+.slide.dark tbody tr:nth-child(even) td{background:#1A1C25}
+.slide.dark td b{color:#fff}
+.slide.dark .card{background:#15161E;border-color:#262935}
+.slide.dark .card h3{color:#fff}.slide.dark .card p{color:#B9C0D2}
+.mesh::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(900px 420px at 88% -8%, rgba(0,217,209,.16), transparent 60%),
+    radial-gradient(760px 420px at 6% 108%, rgba(237,20,91,.22), transparent 62%),
+    linear-gradient(118deg, transparent 38%, rgba(255,255,255,.055) 49%, transparent 60%)}
+.mesh::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(255,255,255,.1) 1px, transparent 1px);
+  background-size:34px 34px}
+
+/* ---------- capa ---------- */
+.cover{justify-content:flex-end;padding:72px}
+.cover .wm{position:absolute;top:52px;right:72px;font-size:21px;letter-spacing:.42em;
+  font-weight:300;color:#fff;opacity:.92;z-index:2}
+.cover .wm b{font-weight:800;letter-spacing:.3em}
+.cover .eyebrow{position:relative;z-index:2;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:var(--cy);font-weight:700;margin-bottom:18px}
+.cover h1{position:relative;z-index:2;font-size:70px;line-height:1.02;letter-spacing:-.03em;margin:0}
+.cover .rule{position:relative;z-index:2;width:220px;height:9px;background:var(--fiap);margin:26px 0 22px}
+.cover .sub{position:relative;z-index:2;font-size:25px;color:#D8DEEE;font-weight:300}
+.cover .meta{position:relative;z-index:2;margin-top:34px;display:flex;gap:34px;font-size:15.5px;color:#8E97AD;flex-wrap:wrap}
+.cover .meta span b{color:#fff;font-weight:600}
+
+/* ---------- divisor de módulo ---------- */
+.divider{justify-content:center}
+.divider .row{display:grid;grid-template-columns:330px 1fr;gap:40px;align-items:center;position:relative;z-index:2}
+.divider .mod{font-size:13.5px;letter-spacing:.42em;color:var(--cy);font-weight:700;margin-bottom:6px}
+.divider .num{font-size:180px;font-weight:800;line-height:.82;letter-spacing:-.05em;color:#fff}
+.divider .ttl{border-left:3px solid var(--fiap);padding-left:34px}
+.divider .ttl h1{font-size:48px;margin:0 0 14px}
+.divider .ttl p{font-size:20px;color:var(--cy);line-height:1.4;max-width:620px}
+.divider .ttl .mins{display:inline-block;margin-top:20px;font-size:14px;letter-spacing:.14em;
+  text-transform:uppercase;color:#8E97AD;border:1px solid #2B2E3A;padding:7px 13px;border-radius:3px}
+.divider::after{content:"";position:absolute;left:0;right:0;top:auto;bottom:0;height:13px;
+  background:var(--fiap);background-image:none;opacity:1;z-index:3}
+
+/* ---------- comparação ---------- */
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:20px;flex:1;align-content:start}
+.vs .box{border:1px solid var(--line);border-radius:3px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.vs .box .hd{padding:14px 20px;font-size:19px;font-weight:800;color:#fff;background:var(--ink)}
+.vs .box.a .hd{background:var(--fiap)}
+.vs .box .bd{padding:20px;flex:1}
+.vs .box .bd ul{list-style:none;display:grid;gap:11px}
+.vs .box .bd li{position:relative;padding-left:22px;font-size:17.5px;line-height:1.38;color:var(--txt2)}
+.vs .box .bd li::before{content:"";position:absolute;left:0;top:.55em;width:8px;height:8px;background:var(--fiap)}
+.vs .box.b .bd li::before{background:var(--ink3)}
+
+/* ---------- demo / mão na massa ---------- */
+.demo .kicker{color:#0E9F6E}
+.demo .chip{align-self:flex-start;background:#0E9F6E;color:#fff;font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;font-weight:800;padding:6px 12px;border-radius:3px;margin-bottom:14px}
+.demo ol{list-style:none;counter-reset:d;display:grid;gap:12px}
+.demo ol li{counter-increment:d;position:relative;padding-left:40px;font-size:18.5px;line-height:1.38;color:var(--txt2)}
+.demo ol li::before{content:counter(d);position:absolute;left:0;top:-1px;width:27px;height:27px;border-radius:3px;
+  background:var(--ink);color:#fff;font-size:15px;font-weight:800;display:grid;place-items:center}
+
+/* ---------- intervalo ---------- */
+.break{align-items:center;justify-content:center;text-align:center}
+.break .big{font-size:120px;font-weight:800;letter-spacing:-.04em;color:#fff;line-height:1;position:relative;z-index:2}
+.break .rule{width:160px;height:8px;background:var(--fiap);margin:26px auto;position:relative;z-index:2}
+.break p{font-size:23px;color:#C3CADC;position:relative;z-index:2;max-width:760px}
+.break .next{margin-top:30px;font-size:16px;letter-spacing:.2em;text-transform:uppercase;color:var(--cy);position:relative;z-index:2}
+
+/* ---------- quiz ---------- */
+.quiz .q{font-size:26px;line-height:1.38;font-weight:700;color:var(--fiap);margin-bottom:34px}
+.quiz .opts{display:grid;gap:15px;max-width:900px}
+.quiz .opts div{font-size:21px;color:var(--txt2);padding-left:4px}
+.quiz .opts div.ok{color:#0B8F62;font-weight:800}
+.quiz .why{margin-top:auto;background:#fff;border:1px solid var(--line);border-left:5px solid #0E9F6E;
+  padding:16px 20px;font-size:17px;color:var(--muted);line-height:1.42}
+
+/* ---------- encerramento ---------- */
+.closing{align-items:flex-start;justify-content:center}
+.closing h1{font-size:58px}
+.closing .links{display:grid;gap:12px;margin-top:26px;position:relative;z-index:2}
+.closing .links div{font-size:19px;color:#C3CADC}
+.closing .links b{color:#fff}
+
+/* ---------- chrome (rodapé, progresso, HUD) ---------- */
+#bar{position:fixed;left:0;top:0;height:3px;background:var(--fiap);width:0;z-index:50;transition:width .18s}
+#chrome{position:absolute;left:0;right:0;bottom:0;height:70px;display:flex;align-items:center;
+  justify-content:space-between;padding:0 72px 18px;font-size:14px;color:#8E9099;pointer-events:none;z-index:9}
+#chrome .mid{display:flex;gap:16px;align-items:center;font-variant-numeric:tabular-nums}
+#chrome #pace{display:none;align-items:center;gap:8px}
+#chrome #pace.on{display:flex}
+#chrome #pace i{width:9px;height:9px;border-radius:50%;background:#0E9F6E;display:block}
+#chrome.on-dark{color:#6E7384}
+#num{font-variant-numeric:tabular-nums}
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;background:#0A0A0F;
+  border-top:3px solid var(--fiap);color:#D4D9E6;padding:20px 28px;font-size:16px;line-height:1.5;
+  display:none;z-index:60}
+#notes.on{display:block}
+#notes b{color:var(--cy);display:block;margin-bottom:8px;font-size:13px;letter-spacing:.2em;text-transform:uppercase}
+#jump{position:fixed;inset:0;background:rgba(4,4,10,.93);z-index:70;display:none;padding:40px 60px;overflow:auto}
+#jump.on{display:block}
+#jump h2{color:#fff;font-size:22px;margin-bottom:6px}
+#jump .hint{color:#8E97AD;font-size:14px;margin-bottom:22px}
+#jump ol{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:6px 26px}
+#jump li{color:#C3CADC;font-size:14.5px;padding:6px 10px;border-radius:3px;cursor:pointer;display:flex;gap:10px}
+#jump li:hover{background:#1A1C25;color:#fff}
+#jump li span{color:var(--fiap);font-variant-numeric:tabular-nums;min-width:28px;text-align:right;font-weight:700}
+#jump li em{color:#6E7384;font-style:normal;margin-left:auto;font-variant-numeric:tabular-nums}
+#jump li.mod{color:var(--cy);font-weight:700;margin-top:10px}
+
+/* ---------- diagrama de arquitetura ---------- */
+.arch{display:grid;gap:13px;flex:0 0 auto}
+.arch .cluster{border:2px dashed #C6CCD8;border-radius:6px;padding:18px;position:relative;background:#fff}
+.arch .cluster .tagc{position:absolute;top:-10px;left:20px;background:var(--paper);padding:0 10px;
+  font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.arch .lane{display:grid;grid-template-columns:1fr 72px 1.02fr 72px 1.08fr;align-items:center}
+.arch .svcs{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.arch .chip{background:#F1F3F7;border-left:3px solid var(--ink3);padding:7px 10px;
+  font-size:14.5px;font-weight:600;color:var(--txt2)}
+.arch .chip.span2{grid-column:1 / -1}
+.arch .chip em{font-style:normal;color:var(--muted);font-weight:500}
+.arch .arrow{text-align:center;color:var(--fiap);font-size:20px;font-weight:800;line-height:1}
+.arch .arrow small{display:block;font-size:9.8px;letter-spacing:.06em;color:var(--muted);
+  font-weight:700;margin-top:4px;white-space:nowrap}
+.arch .hub{background:var(--ink);color:#fff;border-radius:4px;padding:15px 14px;text-align:center}
+.arch .hub b{font-size:17.5px;display:block}
+.arch .hub span{font-size:13px;color:#9AA2B8;display:block;margin-top:5px;line-height:1.35}
+.arch .backs{display:grid;gap:7px}
+.arch .back{border:1px solid var(--line);border-left:4px solid var(--cy);padding:7px 10px;
+  font-size:14.5px;background:#fff;font-weight:600;color:var(--txt2)}
+.arch .back em{font-style:normal;color:var(--muted);font-weight:500}
+.arch .fire{text-align:center;font-size:14.5px;color:var(--fiap);font-weight:700;letter-spacing:.02em}
+.arch .acts{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:12px}
+.arch .act{background:var(--ink);color:#fff;padding:10px 14px;border-radius:3px;font-size:14.5px;
+  text-align:center;font-weight:700}
+.arch .act span{display:block;color:#9AA2B8;font-size:12.5px;margin-top:3px;font-weight:500}
+
+/* ====================== motor de animação ======================
+   Regras de movimento ficam sob .js-anim, que o script adiciona ao palco.
+   Assim, sem JS ou na impressão, tudo aparece no estado final e legível. */
+
+.anim-cap{font-size:17.5px;line-height:1.4;color:var(--muted);min-height:44px;margin-top:16px}
+.anim-cap b{color:var(--fiap);font-weight:700}
+.panel.dk .anim-cap{color:#9AA2B8;min-height:40px;margin-top:14px}
+.panel.dk .anim-cap b{color:var(--cy)}
+.panel.dk .anim-cap.ok b{color:#8BE4A8}
+.panel.dk .anim-cap.bad b{color:#FF9BAE}
+.anim-cap.ok b{color:#0B8F62}
+.anim-cap.bad b{color:#C62828}
+.slide.dark .anim-cap{color:#9AA2B8}
+.slide.dark .anim-cap b{color:var(--cy)}
+.anim-hint{position:absolute;right:72px;top:26px;font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:#C3C8D4;z-index:8}
+.slide.dark .anim-hint{color:#4A5064}
+
+/* destaque sequencial de cartões, painéis e caixas */
+.an-step{transition:transform .35s ease, box-shadow .35s ease, border-color .35s ease}
+.js-anim .an-step.is-on{transform:translateY(-3px) scale(1.012);
+  box-shadow:0 12px 28px rgba(237,20,91,.22);border-left-color:var(--fiap)}
+.js-anim .an-step.is-on .n{color:var(--fiap)}
+.js-anim .an-step.is-done{border-left-color:#0E9F6E}
+.js-anim .an-step.is-bad{box-shadow:0 12px 28px rgba(224,36,36,.3);border-left-color:#E02424}
+.js-anim .slide.dark .an-step.is-on,
+.js-anim .an-step.dk.is-on{box-shadow:0 12px 28px rgba(0,217,209,.25);border-left-color:var(--cy)}
+
+/* ---------- saída do plano, revelada linha por linha ---------- */
+.plan{border-left-color:var(--cy)}
+.plan .pl{transition:opacity .35s ease}
+.plan .cm{color:#6E7D9B;font-style:italic;transition:opacity .35s ease}
+.plan .add{color:#8BE4A8}
+.plan .chg{color:#F6C76B}
+.plan .rep{color:#FFAE7B}
+.plan .del{color:#FF7CA8}
+.plan .sum{color:#fff;font-weight:700;background:rgba(237,20,91,.22);padding:2px 8px}
+.js-anim .plan .pl.is-off,
+.js-anim .plan .cm.is-off{opacity:.13}
+.js-anim .plan .sum.is-hot{background:var(--fiap)}
+
+/* ---------- grafo de dependências ---------- */
+.dag{display:grid;gap:6px;justify-items:center;margin-top:4px}
+.dag .lvl{display:flex;gap:10px;justify-content:center}
+.dag .ln{width:2px;height:13px;background:#CFD5E0}
+.dag .nd{border:1px solid var(--line);border-left:3px solid #CFD5E0;background:#fff;border-radius:4px;
+  padding:8px 12px;font-family:var(--fm);font-size:13px;color:var(--txt2);white-space:nowrap;
+  transition:all .4s ease}
+.js-anim .dag .nd{opacity:.32}
+.js-anim .dag .nd.is-on{opacity:1;border-left-color:var(--fiap);background:#FFF4F8;
+  transform:translateY(-2px);box-shadow:0 8px 18px rgba(237,20,91,.18)}
+.js-anim .dag .nd.is-done{opacity:1;border-left-color:#0E9F6E;background:#F2FBF7}
+.js-anim .dag .nd.is-del{opacity:1;border-left-color:#E02424;background:#FDECEC;
+  border-style:dashed;text-decoration:line-through;color:#C62828}
+
+/* ---------- código, estado e realidade ---------- */
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.tri .col{border:1px solid var(--line);background:#fff;border-radius:4px;overflow:hidden;
+  transition:all .4s ease}
+.tri .col .hd{background:var(--ink3);color:#fff;font-size:11.5px;letter-spacing:.18em;
+  text-transform:uppercase;font-weight:700;padding:8px 6px;text-align:center;transition:background .4s ease}
+.tri .col .bd{padding:15px 8px;font-family:var(--fm);font-size:13.5px;line-height:1.45;
+  color:var(--txt2);text-align:center;min-height:76px}
+.js-anim .tri .col{opacity:.4}
+.js-anim .tri .col.is-on{opacity:1;transform:translateY(-3px);box-shadow:0 10px 22px rgba(237,20,91,.2)}
+.js-anim .tri .col.is-on .hd{background:var(--fiap)}
+.js-anim .tri .col.is-ok{opacity:1;border-color:#0E9F6E;background:#F2FBF7}
+.js-anim .tri .col.is-ok .hd{background:#0E9F6E}
+.js-anim .tri .col.is-bad{opacity:1;border-color:#E02424;background:#FDECEC}
+.js-anim .tri .col.is-bad .hd{background:#E02424}
+
+/* ---------- count contra for_each ---------- */
+.fe{margin-top:14px}
+.fe-row{display:flex;align-items:center;gap:13px;min-height:46px}
+.fe-lbl{flex:0 0 84px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--muted);font-weight:700;transition:color .35s ease}
+.fe-items{display:flex;gap:9px}
+.fe-i{border:1px solid var(--line);background:#fff;border-radius:4px;padding:5px 14px;
+  text-align:center;font-size:14.5px;font-weight:600;color:var(--txt2);transition:all .4s ease}
+.fe-i b{display:block;font-family:var(--fm);font-size:11.5px;font-weight:700;color:var(--muted);
+  text-decoration:none;transition:color .35s ease}
+.js-anim .fe-row.is-focus .fe-lbl{color:var(--fiap)}
+.js-anim .fe-i.is-dim{opacity:.38}
+.js-anim .fe-i.is-kill{background:#FDECEC;border-color:#E02424;color:#C62828;
+  text-decoration:line-through;transform:scale(.95)}
+.js-anim .fe-i.is-kill b{color:#C62828}
+.js-anim .fe-i.is-gone{opacity:0;max-width:0;padding-left:0;padding-right:0;
+  margin-right:-9px;overflow:hidden;white-space:nowrap}
+.js-anim .fe-i.is-rep{background:#FFF4EA;border-color:#E3A008;color:#8C5B00;transform:translateY(-3px)}
+.js-anim .fe-i.is-rep b{color:#8C5B00}
+.js-anim .fe-i.is-keep{border-color:#0E9F6E}
+
+@media print{
+  .anim-hint{display:none!important}
+  .an-step{transform:none!important;box-shadow:none!important}
+  .js-anim .plan .pl,.js-anim .plan .cm,.js-anim .dag .nd,
+  .js-anim .tri .col,.js-anim .fe-i{opacity:1!important;transform:none!important}
+}
+
+/* ---------- impressão / PDF ---------- */
+@media print{
+  @page{size:1280px 720px;margin:0}
+  body{overflow:visible;background:#fff}
+  #deck{position:static;display:block}
+  #stage{transform:none!important;box-shadow:none;width:1280px;height:auto;overflow:visible}
+  .slide{display:flex!important;position:relative;inset:auto;width:1280px;height:720px;page-break-after:always;break-after:page}
+  #bar,#notes,#jump,#chrome{display:none!important}
+}
+</style>
+<noscript><style>.slide{display:flex!important;position:relative;inset:auto;height:720px}#stage{height:auto}#deck{position:static;display:block}</style></noscript>
+</head>
+<body>
+
+<div id="bar"></div>
+
+<div id="deck"><div id="stage">
+
+<!-- ============================ 01 · CAPA ============================ -->
+<section class="slide cover dark mesh" data-mod="Abertura" data-min="1.5"
+  data-notes="Promessa em uma frase: ao final você sabe ler um plano sem medo, entende por que o estado é o coração do Terraform e sai com o checklist que evita os acidentes mais caros.">
+  <div class="wm"><b>POS</b>TECH</div>
+  <div class="eyebrow">Live · Pós Tech FIAP</div>
+  <h1>Terraform<br>na Prática</h1>
+  <div class="rule"></div>
+  <div class="meta">
+    <span>Depois: uma EC2 de verdade, do primeiro plan à pipeline</span>
+    <span>Prof. <b>Brian Monteiro</b></span>
+  </div>
+</section>
+
+<!-- ============================ 02 · AGENDA ============================ -->
+<section class="slide" data-mod="Abertura" data-min="1.5"
+  data-notes="Leia os cinco blocos em 30 segundos, sem explicar. Depois as três linhas do painel escuro. Avise que a parte prática é no fim, com terminal.">
+  <div class="kicker">Visão geral</div>
+  <h1>O caminho de hoje</h1>
+  <div class="cols">
+    <div class="grid c2 auto" style="gap:12px">
+      <div class="card"><h3><span class="n">01</span> &nbsp;Por que Terraform</h3><p>A infra que ninguém sabe recriar, e o modelo mental da ferramenta</p></div>
+      <div class="card"><h3><span class="n">02</span> &nbsp;O ciclo</h3><p>init, plan e apply, ler um plano e o grafo de dependências</p></div>
+      <div class="card"><h3><span class="n">03</span> &nbsp;O estado</h3><p>O coração do Terraform, drift, lock e segredo</p></div>
+      <div class="card"><h3><span class="n">04</span> &nbsp;Escrevendo bem</h3><p>Estrutura, módulos, variáveis e a armadilha do count</p></div>
+      <div class="card dk" style="grid-column:1/-1"><h3><span class="n" style="color:var(--cy)">05</span> &nbsp;Boas práticas</h3><p>O checklist que evita a maioria dos acidentes, e os erros que custam caro</p></div>
+    </div>
+    <div class="panel dk">
+      <span class="tag">O que você leva daqui</span>
+      <div class="kv">
+        <div><b>Ler</b>Interpretar um plano e saber quando não aplicar</div>
+        <div><b>Entender</b>O que é o estado, e por que quase todo problema é problema de estado</div>
+        <div><b>Aplicar</b>Um checklist de boas práticas que cabe no seu projeto hoje</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== MÓDULO 01 · POR QUE TERRAFORM ====================== -->
+<section class="slide divider dark mesh" data-mod="Módulo 01 · Por que Terraform" data-min="0.5"
+  data-notes="Transição. 'Vamos começar pelo problema, não pela sintaxe.'">
+  <div class="row">
+    <div><div class="mod">Módulo</div><div class="num">01</div></div>
+    <div class="ttl">
+      <h1>Por que Terraform</h1>
+      <p>O problema que ele resolve, e o modelo mental que faz tudo o resto encaixar</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 01 · Por que Terraform" data-min="2.5"
+  data-notes="Conte como história real. Pergunte no chat quem já precisou recriar um ambiente e descobriu que não sabia como. O objetivo é criar a dor antes de falar de HCL.">
+  <div class="kicker">A situação de sempre</div>
+  <h1>A infraestrutura que ninguém sabe recriar</h1>
+  <div class="cols">
+    <ul class="b">
+      <li>O ambiente foi criado no console, por <strong>quatro pessoas diferentes</strong>, em dois anos</li>
+      <li>Ninguém sabe exatamente o que existe, e o diagrama no Confluence está desatualizado</li>
+      <li>Recriar homologação <strong>leva dias</strong>, e nunca sai idêntica à produção</li>
+      <li>Mudança não tem rastro: quem alterou aquele security group, e por quê?</li>
+      <li>E o pior sintoma: <strong>o time tem medo de mexer</strong></li>
+    </ul>
+    <div class="panel dk">
+      <span class="tag">O que a IaC muda</span>
+      <div class="kv">
+        <div><b>Repetível</b>o mesmo código cria dev, homologação e produção</div>
+        <div><b>Revisável</b>mudança de infra passa por pull request, como código</div>
+        <div><b>Reversível</b>o histórico do Git é o histórico da sua infraestrutura</div>
+      </div>
+      <p style="margin-top:12px">A regra que resume: <b style="color:#fff">se não está no código, não existe</b>.</p>
+    </div>
+  </div>
+  <div class="foot-note">Terraform não é a única ferramenta de IaC. É a que fala com quase tudo, com o mesmo fluxo de trabalho.</div>
+</section>
+
+<section class="slide" data-mod="Módulo 01 · Por que Terraform" data-min="2.5"
+  data-notes="A animação acende peça por peça. Este é o slide a que você volta sempre que a turma se perder: quatro peças, e o plan é a comparação entre três delas.">
+  <div class="kicker">O modelo mental</div>
+  <h1 class="sm">Quatro peças, e só</h1>
+  <div class="arch" style="margin-top:auto">
+    <div class="cluster">
+      <span class="tagc">Na sua máquina ou no pipeline</span>
+      <div class="lane">
+        <div class="svcs">
+          <div class="chip span2">código HCL <em>· o que você quer</em></div>
+          <div class="chip span2" style="border-left-color:var(--line);background:#F7F8FA;color:var(--muted);font-weight:500">
+            arquivos .tf versionados no Git</div>
+        </div>
+        <div class="arrow">→<small>LÊ</small></div>
+        <div class="hub">
+          <b>Terraform</b>
+          <span>compara desejo, estado<br>e realidade</span>
+        </div>
+        <div class="arrow">→<small>CHAMA</small></div>
+        <div class="backs">
+          <div class="back">provider <em>· traduz para a API</em></div>
+          <div class="back">estado <em>· o mapa do que já existe</em></div>
+          <div class="back">mundo real <em>· os recursos de verdade</em></div>
+        </div>
+      </div>
+    </div>
+    <div class="fire">↓ &nbsp; o plano é a diferença entre o que você quer e o que já existe &nbsp; ↓</div>
+    <div class="acts">
+      <div class="act">código<span>o desejo, declarado</span></div>
+      <div class="act">estado<span>a memória do que foi criado</span></div>
+      <div class="act">nuvem<span>a realidade, consultada na hora</span></div>
+    </div>
+  </div>
+  <div class="anim-cap" style="margin-bottom:auto">quatro peças, e o fluxo passa por todas elas</div>
+</section>
+
+<!-- ====================== MÓDULO 02 · O CICLO ====================== -->
+<section class="slide divider dark mesh" data-mod="Módulo 02 · O ciclo" data-min="0.5"
+  data-notes="Transição. 'Três comandos. O segundo é o que separa quem opera com confiança de quem opera com sorte.'">
+  <div class="row">
+    <div><div class="mod">Módulo</div><div class="num">02</div></div>
+    <div class="ttl">
+      <h1>O ciclo</h1>
+      <p>init, plan e apply, como ler um plano e por que a ordem não é a do arquivo</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5"
+  data-notes="A animação percorre os três comandos com a legenda embaixo. Martele: plan não muda nada, e apply sem plano salvo aplica o que ele recalcular na hora, não o que você revisou.">
+  <div class="kicker">Três comandos</div>
+  <h1>init, plan, apply</h1>
+  <div class="steps s3" style="flex:0 0 auto">
+    <div class="step an-step"><div class="n">1</div><h3>init</h3><p>Baixa os providers, configura o backend e grava o <b>.terraform.lock.hcl</b>. Rode sempre que mudar provider ou backend.</p></div>
+    <div class="step an-step"><div class="n">2</div><h3>plan</h3><p>Lê o código, confere a realidade e calcula o que falta fazer. <b>Não muda nada.</b> É o momento de decidir.</p></div>
+    <div class="step an-step"><div class="n">3</div><h3>apply</h3><p>Executa, na ordem do grafo, e atualiza o estado. Com <b>-auto-approve</b> só em pipeline, nunca no teclado.</p></div>
+  </div>
+  <div class="cols even" style="margin-top:16px;flex:0 0 auto">
+    <div class="panel an-step"><span class="tag">o detalhe que protege</span><h3>Aplique o plano que você revisou</h3>
+      <pre class="xs" data-lang="bash">terraform plan -out=tfplan
+terraform apply tfplan</pre></div>
+    <div class="panel dk an-step"><span class="tag">e os outros</span><h3>fmt, validate, destroy</h3>
+      <p><b style="color:#fff">fmt</b> e <b style="color:#fff">validate</b> entram no CI. <b style="color:#fff">destroy</b> é a palavra que não se digita em produção.</p></div>
+  </div>
+  <div class="anim-cap">init prepara · plan calcula · apply executa</div>
+</section>
+
+<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="3"
+  data-notes="A habilidade mais importante da aula. A animação revela linha por linha e termina acendendo o resumo. Diga a frase: o número que você precisa olhar é o to destroy, e ele precisa ser zero quando você não pediu para destruir nada.">
+  <div class="kicker">A habilidade que evita acidente</div>
+  <h1>Ler um plano sem medo</h1>
+  <div class="cols code">
+    <pre class="xs plan">Terraform will perform the following actions:
+
+<span class="cm" data-p="1">  # aws_s3_bucket.logs will be created</span>
+<span class="pl add" data-p="1">  + resource "aws_s3_bucket" "logs" {</span>
+<span class="pl add" data-p="1">      + bucket = "app-logs-prod"</span>
+<span class="pl add" data-p="1">      + id     = (known after apply)</span>
+
+<span class="cm" data-p="2">  # aws_instance.api will be updated in-place</span>
+<span class="pl chg" data-p="2">  ~ resource "aws_instance" "api" {</span>
+<span class="pl chg" data-p="2">      ~ tags = { "env" = "prd" -&gt; "prod" }</span>
+
+<span class="cm" data-p="3">  # aws_db_instance.db must be replaced</span>
+<span class="pl rep" data-p="3">-/+ resource "aws_db_instance" "db" {</span>
+<span class="pl rep" data-p="3">      ~ engine_version = "15.4" -&gt; "16.1" # forces replacement</span>
+
+<span class="cm" data-p="4">  # aws_security_group.old will be destroyed</span>
+<span class="pl del" data-p="4">  - resource "aws_security_group" "old" {</span>
+
+<span class="pl sum" data-p="5">Plan: 2 to add, 1 to change, 2 to destroy.</span></pre>
+    <div>
+      <ul class="b sm">
+        <li><b>+</b> cria · <b>~</b> altera no lugar · <b>-</b> destrói</li>
+        <li><b>-/+</b> destrói e recria. <strong>É aqui que o banco de dados morre</strong></li>
+        <li><b>(known after apply)</b> é valor que só a nuvem sabe</li>
+        <li><strong>forces replacement</strong> é o aviso mais importante da saída</li>
+        <li>O número que você precisa olhar é o <strong>to destroy</strong></li>
+      </ul>
+      <div class="anim-cap">o plano lista cada ação, uma por uma</div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5"
+  data-notes="A animação monta o grafo na ordem das dependências. O recado prático: você não controla a ordem com a posição no arquivo, controla com referência entre recursos.">
+  <div class="kicker">Por que a ordem funciona</div>
+  <h1>O grafo de dependências</h1>
+  <div class="cols">
+    <ul class="b sm">
+      <li>O Terraform monta um <strong>grafo</strong> e decide a ordem sozinho</li>
+      <li>Referenciar um atributo de outro recurso <strong>cria a dependência</strong>. É assim que se ordena</li>
+      <li>A posição no arquivo <strong>não significa nada</strong>. Pode escrever de baixo para cima</li>
+      <li><strong>depends_on</strong> é para o que a referência não revela. Use pouco</li>
+      <li>O que não depende de nada roda <strong>em paralelo</strong>, dez por vez por padrão</li>
+      <li>No destroy, a ordem é a <strong>inversa</strong></li>
+    </ul>
+    <div>
+      <div class="dag">
+        <div class="lvl"><span class="nd" data-g="1">aws_vpc.main</span></div>
+        <div class="ln"></div>
+        <div class="lvl"><span class="nd" data-g="2">aws_subnet.a</span><span class="nd" data-g="2">aws_subnet.b</span></div>
+        <div class="ln"></div>
+        <div class="lvl"><span class="nd" data-g="3">aws_security_group.app</span></div>
+        <div class="ln"></div>
+        <div class="lvl"><span class="nd" data-g="4">aws_instance.api</span></div>
+      </div>
+      <div class="anim-cap">o grafo nasce das referências entre recursos</div>
+    </div>
+  </div>
+  <div class="foot-note">Para ver o grafo do seu projeto: <b>terraform graph | dot -Tsvg &gt; grafo.svg</b></div>
+</section>
+
+<!-- ====================== MÓDULO 03 · O ESTADO ====================== -->
+<section class="slide divider dark mesh" data-mod="Módulo 03 · O estado" data-min="0.5"
+  data-notes="Transição. 'Se você entender só uma coisa desta aula, entenda esta.'">
+  <div class="row">
+    <div><div class="mod">Módulo</div><div class="num">03</div></div>
+    <div class="ttl">
+      <h1>O estado</h1>
+      <p>O arquivo que o Terraform usa para saber o que já criou, e quase todo problema que você vai ter</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 03 · O estado" data-min="3"
+  data-notes="A animação mostra as três colunas em sincronia, depois alguém mexe no console e a coluna do mundo real diverge. O plan detecta. Frase para repetir: drift é o mundo real discordando do estado.">
+  <div class="kicker">O coração do Terraform</div>
+  <h1>Código, estado e realidade</h1>
+  <div class="cols">
+    <div>
+      <div class="tri">
+        <div class="col" data-t="code"><div class="hd">código</div><div class="bd">quero 1 bucket<br>e 2 instâncias</div></div>
+        <div class="col" data-t="state"><div class="hd">estado</div><div class="bd">criei 1 bucket<br>e 2 instâncias</div></div>
+        <div class="col" data-t="real"><div class="hd">mundo real</div><div class="bd">1 bucket<br>2 instâncias</div></div>
+      </div>
+      <div class="anim-cap">depois de um apply, as três colunas concordam</div>
+    </div>
+    <ul class="b sm">
+      <li>O estado guarda o <strong>id real</strong> de cada recurso que o Terraform criou</li>
+      <li>Sem ele, o Terraform não sabe o que já existe e <strong>tentaria criar tudo de novo</strong></li>
+      <li>O <strong>plan</strong> compara as três colunas: o código, o estado e a realidade consultada na hora</li>
+      <li><strong>Drift</strong> é o mundo discordando do estado. Quase sempre nasce de um clique no console</li>
+      <li>O estado guarda <strong>segredo em texto claro</strong>. Trate o arquivo como credencial</li>
+      <li>Nunca edite à mão. Existem <b>state mv</b>, <b>import</b>, <b>moved</b> e <b>removed</b> para isso</li>
+    </ul>
+  </div>
+  <div class="foot-note">Para olhar sem arriscar: <b>terraform state list</b> e <b>terraform state show &lt;endereço&gt;</b></div>
+</section>
+
+<section class="slide codeslide" data-mod="Módulo 03 · O estado" data-min="2.5"
+  data-notes="O bloco da direita é o que todo projeto sério tem. Destaque o use_lockfile: lock nativo do S3, GA desde o Terraform 1.11, e o DynamoDB ficou deprecado. Muita gente ainda copia tutorial antigo com tabela.">
+  <div class="kicker">Boa prática número um</div>
+  <h1>Estado remoto, com lock</h1>
+  <div class="cols code">
+    <pre class="xs" data-lang="hcl">terraform {
+  required_version = "~&gt; 1.11"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~&gt; 6.0"      # fixe a major
+    }
+  }
+
+  backend "s3" {
+    bucket       = "empresa-tfstate"
+    key          = "prod/rede/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true       # lock nativo do S3
+  }
+}</pre>
+    <div>
+      <ul class="b sm">
+        <li>Estado local é um computador só: sem colaboração e sem rede de proteção</li>
+        <li><strong>Lock</strong> impede dois applies ao mesmo tempo corromperem o estado</li>
+        <li><b>use_lockfile</b> usa o próprio S3 e dispensa o DynamoDB, que ficou <strong>deprecado</strong></li>
+        <li>Ligue <strong>versionamento</strong> e <strong>criptografia</strong> no bucket, e restrinja quem lê</li>
+        <li>Um estado <strong>por ambiente</strong> e por domínio: isso define o seu raio de dano</li>
+        <li>Quem tem o estado tem os segredos. É alvo, não é arquivo comum</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== MÓDULO 04 · ESCREVENDO BEM ====================== -->
+<section class="slide divider dark mesh" data-mod="Módulo 04 · Escrevendo bem" data-min="0.5"
+  data-notes="Transição. 'Agora o que separa um projeto que cresce de um que empaca.'">
+  <div class="row">
+    <div><div class="mod">Módulo</div><div class="num">04</div></div>
+    <div class="ttl">
+      <h1>Escrevendo bem</h1>
+      <p>Estrutura, módulos, variáveis e a armadilha que destrói recurso sem você pedir</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide codeslide" data-mod="Módulo 04 · Escrevendo bem" data-min="2.5"
+  data-notes="Duas ideias: um diretório é um estado e um raio de dano, e módulo é função. O erro comum é criar módulo para um recurso só, o que só acrescenta indireção.">
+  <div class="kicker">Organização</div>
+  <h1>Estrutura e módulos</h1>
+  <div class="cols code">
+    <pre class="xs" data-lang="bash">infra/
+├── modules/                 # reutilizável, versionado por tag
+│   ├── rede/
+│   │   ├── main.tf
+│   │   ├── variables.tf     # a entrada do módulo
+│   │   └── outputs.tf       # o contrato de saída
+│   └── banco/
+└── envs/
+    ├── dev/                 # um estado próprio
+    │   ├── main.tf          # chama os módulos
+    │   └── terraform.tfvars
+    ├── stg/
+    └── prod/                # credencial separada</pre>
+    <div>
+      <ul class="b sm">
+        <li>Um diretório é <strong>um estado</strong>, e um estado é um <strong>raio de dano</strong></li>
+        <li>Ambiente separado por diretório, não por branch. Branch de ambiente envelhece mal</li>
+        <li>Módulo é <strong>função</strong>: entrada, corpo e saída. Uma responsabilidade por módulo</li>
+        <li>Módulo não declara provider nem backend: isso é do ambiente que o chama</li>
+        <li>Referencie módulo por <strong>tag</strong>, não por branch: <b>?ref=v1.4.0</b></li>
+        <li>Não crie módulo para um recurso só. Isso é indireção, não reuso</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide codeslide" data-mod="Módulo 04 · Escrevendo bem" data-min="2.5"
+  data-notes="Três palavras que a turma confunde. A regra: variable é entrada, local é apelido, output é contrato. E validation falha no plan, antes de a nuvem cobrar pelo erro.">
+  <div class="kicker">Entrada, apelido e saída</div>
+  <h1>variable, local e output</h1>
+  <div class="cols code">
+    <pre class="xs" data-lang="hcl">variable "ambiente" {
+  type        = string
+  description = "dev, stg ou prod"
+  validation {                     # falha no plan,
+    condition     = contains(      # não na nuvem
+      ["dev","stg","prod"], var.ambiente)
+    error_message = "ambiente inválido"
+  }
+}
+
+locals {                           # apelido, não parâmetro
+  prefixo = "app-${var.ambiente}"
+  tags    = { env = var.ambiente, stack = "api" }
+}
+
+output "endpoint" {
+  value     = aws_db_instance.db.address
+  sensitive = true                 # não vaza no log
+}</pre>
+    <div>
+      <ul class="b sm">
+        <li><strong>variable</strong> é a entrada, com tipo e descrição. Sem descrição, ninguém sabe usar o seu módulo</li>
+        <li><strong>local</strong> é apelido para expressão repetida. Não recebe valor de fora</li>
+        <li><strong>output</strong> é o contrato de saída, e o que outro estado consome</li>
+        <li><strong>validation</strong> transforma erro de digitação em falha rápida</li>
+        <li>Precedência: <b>-var</b> vence <b>-var-file</b>, que vence <b>TF_VAR_</b>, que vence o <b>default</b></li>
+        <li><strong>Nunca</strong> coloque segredo em default nem em tfvars versionado</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 04 · Escrevendo bem" data-min="3"
+  data-notes="A armadilha clássica, e a animação prova na tela. Remover o item do meio de uma lista com count reindexa tudo depois dele: o terceiro recurso é destruído e recriado sem você pedir. Com for_each a chave é o nome, e só o removido sai.">
+  <div class="kicker">A armadilha que destrói recurso</div>
+  <h1>count ou for_each</h1>
+  <div class="cols even" style="flex:0 0 auto">
+    <div>
+      <div class="label">count · índice por posição</div>
+      <pre class="xs" data-lang="hcl">variable "buckets" {
+  default = ["logs", "backup", "media"]
+}
+
+resource "aws_s3_bucket" "b" {
+  count  = length(var.buckets)
+  bucket = var.buckets[count.index]
+}</pre>
+    </div>
+    <div>
+      <div class="label">for_each · chave por nome</div>
+      <pre class="xs" data-lang="hcl">variable "buckets" {
+  default = ["logs", "backup", "media"]
+}
+
+resource "aws_s3_bucket" "b" {
+  for_each = toset(var.buckets)
+  bucket   = each.key
+}</pre>
+    </div>
+  </div>
+  <div class="fe">
+    <div class="fe-row" data-fe="count">
+      <div class="fe-lbl">count</div>
+      <div class="fe-items">
+        <span class="fe-i"><b>[0]</b>logs</span><span class="fe-i"><b>[1]</b>backup</span><span class="fe-i"><b>[2]</b>media</span>
+      </div>
+    </div>
+    <div class="fe-row" data-fe="each">
+      <div class="fe-lbl">for_each</div>
+      <div class="fe-items">
+        <span class="fe-i"><b>["logs"]</b>logs</span><span class="fe-i"><b>["backup"]</b>backup</span><span class="fe-i"><b>["media"]</b>media</span>
+      </div>
+    </div>
+    <div class="anim-cap">três buckets, declarados das duas formas</div>
+  </div>
+  <div class="foot-note">Migrar de count para for_each não é só trocar a palavra: cada recurso precisa de um <b>state mv</b></div>
+</section>
+
+<!-- ====================== MÓDULO 05 · BOAS PRÁTICAS ====================== -->
+<section class="slide divider dark mesh" data-mod="Módulo 05 · Boas práticas" data-min="0.5"
+  data-notes="Transição. 'Para fechar: o que colocar no projeto amanhã, e o que evitar para não virar história de incidente.'">
+  <div class="row">
+    <div><div class="mod">Módulo</div><div class="num">05</div></div>
+    <div class="ttl">
+      <h1>Boas práticas</h1>
+      <p>O checklist que evita a maioria dos acidentes, e os erros que custam caro</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 05 · Boas práticas" data-min="2.5"
+  data-notes="Leia em voz alta, sem aprofundar: é slide de referência para fotografar. Se precisar escolher três, são estado remoto com lock, plano revisado em PR e nada de segredo no código.">
+  <div class="kicker">Para levar para o projeto</div>
+  <h1>O checklist</h1>
+  <div class="grid c2" style="gap:16px;align-content:space-between">
+    <div class="card"><h3>Estado remoto, com lock e versionamento</h3><p>Bucket versionado e criptografado, <b>use_lockfile</b> ligado, acesso restrito. Um estado por ambiente.</p></div>
+    <div class="card"><h3>Versões fixas</h3><p><b>required_version</b>, major do provider fixa e <b>.terraform.lock.hcl</b> versionado no Git.</p></div>
+    <div class="card"><h3>Plano revisado em pull request</h3><p>O CI roda <b>plan</b> e comenta no PR. O apply usa o plano salvo, não recalcula na hora.</p></div>
+    <div class="card"><h3>Segredo fora do código</h3><p>Nada de default nem tfvars versionado. Use variável de ambiente, cofre ou valor efêmero.</p></div>
+    <div class="card"><h3>fmt, validate e lint no CI</h3><p><b>terraform fmt -check</b>, <b>validate</b> e uma ferramenta de política para pegar o que o plan não pega.</p></div>
+    <div class="card dk"><h3>Proteção no que é irrecuperável</h3><p>Em banco de dados e bucket de estado, <b>lifecycle { prevent_destroy = true }</b>. É a trava que salva quando o plano trouxer um destroy que ninguém pediu.</p></div>
+  </div>
+</section>
+
+<section class="slide" data-mod="Módulo 05 · Boas práticas" data-min="2.5"
+  data-notes="Cada cartão é uma história real. O último é o mais comum de todos: o clique no console que ninguém registra e o drift que aparece semanas depois.">
+  <div class="kicker">Aprendendo com quem já quebrou</div>
+  <h1>Seis erros que custam caro</h1>
+  <div class="grid c2" style="gap:16px;align-content:space-between">
+    <div class="card warn"><h3>1 · Aplicar sem ler o plano</h3><p>O <b>to destroy</b> estava ali, na última linha. A correção é cultural: apply usa plano salvo e revisado.</p></div>
+    <div class="card warn"><h3>2 · Editar o estado à mão</h3><p>Um JSON quebrado derruba o projeto inteiro. Use <b>state mv</b>, <b>import</b> e os blocos <b>moved</b> e <b>removed</b>.</p></div>
+    <div class="card warn"><h3>3 · Renomear recurso sem moved</h3><p>Para o Terraform, nome novo é recurso novo: ele destrói e recria. O bloco <b>moved</b> avisa que é o mesmo.</p></div>
+    <div class="card warn"><h3>4 · Um estado para tudo</h3><p>Plan de dez minutos, raio de dano total e fila de gente esperando o lock. Separe por ambiente e por domínio.</p></div>
+    <div class="card warn"><h3>5 · Deixar o lock.hcl fora do Git</h3><p>Cada máquina baixa uma versão diferente do provider, e o plan muda de um dia para o outro sem ninguém ter mexido no código.</p></div>
+    <div class="card warn"><h3>6 · "Só essa vez eu mexo no console"</h3><p>Nasce o drift. Na próxima execução o Terraform quer desfazer a sua mão, e alguém descobre no pior momento. Se precisou mexer, traga de volta com <b>import</b>.</p></div>
+  </div>
+</section>
+
+<!-- ====================== ENCERRAMENTO ====================== -->
+<section class="slide demo" data-mod="Encerramento" data-min="1"
+  data-notes="Troque para o terminal. Confirme antes da live que a sessão do AWS Academy está viva: aws sts get-caller-identity. Se tiver expirado, pegue a credencial em Lab, AWS Details. Se não der para rodar ao vivo, volte ao slide do plano e leia a saída com a turma.">
+  <div class="chip">Agora na prática</div>
+  <h1 class="sm">Uma EC2 de verdade, e depois a pipeline</h1>
+  <div class="cols even" style="align-items:center">
+    <div>
+      <ol>
+        <li>O primeiro <strong>plan</strong> e o primeiro <strong>apply</strong>: uma EC2 nasce sem ninguém clicar</li>
+        <li>O <strong>estado</strong> por dentro: o id real do recurso, e o resto do arquivo</li>
+        <li><strong>Drift</strong>: mudo a tag no console e o plan quer desfazer a minha mão</li>
+        <li><strong>forces replacement</strong>: mudo o script de boot e a máquina é recriada</li>
+        <li>O mesmo recurso com <strong>módulo, estado remoto e pipeline</strong></li>
+      </ol>
+    </div>
+    <div class="term">
+      <div class="bar"><i></i><i></i><i></i></div>
+      <pre class="xxs" data-lang="bash">$ cd 01-primeira-ec2
+$ terraform init
+$ terraform plan -out=tfplan   # leia antes
+$ terraform apply tfplan
+$ terraform state show aws_instance.web
+
+$ cd ../02-ec2-com-pipeline
+$ make plan  ENV=dev           # estado remoto
+$ make apply ENV=dev           # aplica o plano salvo
+
+# no GitHub: plan comentado no pull request,
+# apply só depois de aprovado</pre>
+    </div>
+  </div>
+  <div class="foot-note">O laboratório fica no repositório depois da live, documentado passo a passo: clone, rode e quebre à vontade.</div>
+</section>
+
+<section class="slide closing dark mesh" data-mod="Encerramento" data-min="1"
+  data-notes="Abra para perguntas. Se perguntarem de OpenTofu, responda com honestidade: fork de 2023 depois da mudança de licença, compatível com o fluxo, e a decisão é de governança, não de sintaxe.">
+  <div class="wm" style="position:absolute;top:52px;right:72px;font-size:21px;letter-spacing:.42em;font-weight:300;color:#fff"><b style="font-weight:800;letter-spacing:.3em">POS</b>TECH</div>
+  <h1>Obrigado.<br>Vamos às perguntas.</h1>
+  <div class="rule" style="width:200px;height:8px;background:var(--fiap);margin:22px 0 6px;position:relative;z-index:2"></div>
+  <div class="links">
+    <div><b>Para praticar hoje</b> · dois exemplos: a primeira EC2 e a mesma EC2 com pipeline</div>
+    <div class="mono" style="color:var(--cy);font-size:17px">github.com/brianmonteiro54/terraform-na-pratica</div>
+    <div style="margin-top:8px"><b>Para ir além</b> · módulos versionados · terraform test · política no CI · import em massa</div>
+    <div><b>Leitura</b> · developer.hashicorp.com/terraform/language · registry.terraform.io</div>
+  </div>
+</section>
+
+<div id="chrome">
+  <div id="mod">Abertura</div>
+  <div class="mid"><span id="pace"><i></i><span id="pacetxt"></span></span></div>
+  <div id="num">1 / 1</div>
+</div>
+
+</div></div><!-- /stage /deck -->
+
+<div id="notes"><b>Nota do apresentador</b><div id="notestxt"></div></div>
+
+<div id="jump" role="dialog" aria-label="Ir para slide">
+  <h2>Ir para slide</h2>
+  <div class="hint">Clique para navegar · Esc fecha · o horário é o tempo previsto de início desde o começo da aula</div>
+  <ol id="jumplist"></ol>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var S   = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var N   = S.length;
+  var min = S.map(function(s){ return parseFloat(s.dataset.min || 0) || 0; });
+  var startAt = [], acc = 0;
+  min.forEach(function(m){ startAt.push(acc); acc += m; });
+  var TOTAL = acc;
+  var i = 0, t0 = null, tick = null;
+
+  /* ---------- escala do palco ---------- */
+  var stage = document.getElementById('stage');
+  function fit(){
+    var pad = 0.965;
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720) * pad;
+    stage.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  /* ---------- realce de sintaxe ---------- */
+  var KW = {
+    yaml:   ['true','false','null'],
+    promql: ['sum','rate','increase','by','without','histogram_quantile','avg','max','min','count','topk','irate','delta','absent','and','or','unless','offset','group_left','group_right'],
+    logql:  ['sum','rate','by','json','logfmt','unwrap','quantile_over_time','count_over_time','avg_over_time','label_format','line_format','and','or'],
+    go:     ['func','return','if','err','nil','defer','var','range','for','package','import','string','bool','ctx'],
+    bash:   ['terraform','docker','cd','ls','cat','rm','export','echo','grep','jq','set','bash'],
+    hcl:    ['resource','data','variable','output','locals','module','provider','terraform','backend',
+             'required_providers','required_version','for_each','each','count','lifecycle','prevent_destroy',
+             'validation','condition','error_message','sensitive','length','toset','contains','true','false','null'],
+    http:   ['traceparent','tracestate','baggage'],
+    json:   [],
+    text:   []
+  };
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function hl(el){
+    var lang = el.dataset.lang || 'text';
+    var kws  = KW[lang] || [];
+    var code = esc(el.textContent);
+    var kwRe = kws.length ? kws.join('|') : '\\u0000';
+    // '//' só é comentário em Go: em bash e YAML faz parte de URL
+    var cmt = (lang === 'go') ? '#[^\\n]*|\\/\\/[^\\n]*' : '#[^\\n]*';
+    var re = new RegExp(
+      '(?<cmt>' + cmt + ')' +
+      '|(?<str>"(?:[^"\\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\\n]|\\\\.)*\')' +
+      '|(?<key>^[ \\t\\-]*[A-Za-z_][\\w.\\-\\/]*(?=\\s*[:=]))' +
+      '|(?<num>\\b\\d+(?:[.,]\\d+)?(?:ms|s|m|h|d|%|Mi|Gi|GB)?\\b)' +
+      '|(?<kw>\\b(?:' + kwRe + ')\\b)', 'gm');
+    el.innerHTML = code.replace(re, function(m, c, st, k, nu, kw){
+      if (c  !== undefined) return '<span class="cmt">' + c  + '</span>';
+      if (st !== undefined) return '<span class="str">' + st + '</span>';
+      if (k  !== undefined) return '<span class="key">' + k  + '</span>';
+      if (nu !== undefined) return '<span class="num">' + nu + '</span>';
+      if (kw !== undefined) return '<span class="kw">'  + kw + '</span>';
+      return m;
+    });
+  }
+  try{
+    Array.prototype.forEach.call(document.querySelectorAll('pre[data-lang]'), hl);
+  }catch(e){ /* navegador antigo: fica sem cor, segue funcionando */ }
+
+
+  /* ---------- motor de animação ----------
+     Cada slide com data-anim roda sua cena ao entrar, e a cena para ao sair.
+     R repete. Na impressão, tudo vai para o estado final. */
+  stage.classList.add('js-anim');
+  /* ---------- navegação ---------- */
+  var elMod = document.getElementById('mod'),
+      elNum = document.getElementById('num'),
+      elBar = document.getElementById('bar'),
+      elChrome = document.getElementById('chrome'),
+      elNotes = document.getElementById('notes'),
+      elNotesTxt = document.getElementById('notestxt');
+
+  function fmt(m){
+    var tm = Math.max(0, Math.round(m));
+    return Math.floor(tm/60) + ':' + ('0' + (tm % 60)).slice(-2);
+  }
+  function show(n, push){
+    i = Math.max(0, Math.min(N - 1, n));
+    S.forEach(function(s, k){ s.classList.toggle('is-active', k === i); });
+    var s = S[i];
+    elMod.textContent = s.dataset.mod || '';
+    elNum.textContent = (i + 1) + ' / ' + N;
+    elBar.style.width = ((i + 1) / N * 100) + '%';
+    var dark = /dark/.test(s.className);
+    elChrome.classList.toggle('on-dark', dark);
+    elNotesTxt.textContent = s.dataset.notes || '(sem nota para este slide)';
+    if (push !== false) history.replaceState(null, '', '#' + (i + 1));
+    pace();
+  }
+  function next(){ show(i + 1); }
+  function prev(){ show(i - 1); }
+
+  /* ---------- cronômetro e ritmo ---------- */
+  var elPace = document.getElementById('pace'), elPaceTxt = document.getElementById('pacetxt');
+  function pace(){
+    if (t0 === null){ elPace.classList.remove('on'); return; }
+    elPace.classList.add('on');
+    var el = (Date.now() - t0) / 60000;
+    var d  = el - startAt[i];
+    var color = Math.abs(d) <= 3 ? '#0E9F6E' : (d > 8 ? '#E02424' : (d > 3 ? '#E3A008' : '#3F83F8'));
+    elPace.querySelector('i').style.background = color;
+    elPaceTxt.textContent = 'decorrido ' + fmt(el) + ' · previsto ' + fmt(startAt[i]) +
+      ' · ' + (d >= 0 ? '+' : '-') + Math.abs(Math.round(d)) + ' min · total ' + fmt(TOTAL);
+  }
+  function timer(){
+    if (t0 === null){
+      t0 = Date.now();
+      localStorage.setItem('tfLiveT0', t0);
+      tick = setInterval(pace, 5000);
+    } else {
+      t0 = null; localStorage.removeItem('tfLiveT0');
+      clearInterval(tick); tick = null;
+    }
+    pace();
+  }
+  var saved = localStorage.getItem('tfLiveT0');
+  if (saved){ t0 = parseInt(saved, 10); tick = setInterval(pace, 5000); }
+
+  /* ---------- menu de slides ---------- */
+  var elJump = document.getElementById('jump'), elList = document.getElementById('jumplist');
+  S.forEach(function(s, k){
+    var h = s.querySelector('h1'), kk = s.querySelector('.kicker, .mod, .chip');
+    var t = h ? h.textContent.replace(/\s+/g, ' ').trim() : (kk ? kk.textContent : 'slide');
+    var li = document.createElement('li');
+    if (/divider|break|cover/.test(s.className)) li.className = 'mod';
+    li.innerHTML = '<span>' + (k + 1) + '</span>' + t + '<em>' + fmt(startAt[k]) + '</em>';
+    li.addEventListener('click', function(){ elJump.classList.remove('on'); show(k); });
+    elList.appendChild(li);
+  });
+
+  /* ---------- teclado ---------- */
+  document.addEventListener('keydown', function(e){
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'Escape'){ elJump.classList.remove('on'); elNotes.classList.remove('on'); return; }
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter'){ e.preventDefault(); next(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp'){ e.preventDefault(); prev(); }
+    else if (k === 'Home'){ show(0); }
+    else if (k === 'End'){ show(N - 1); }
+    else if (k === 'f' || k === 'F'){
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen();
+    }
+    else if (k === 'n' || k === 'N'){ elNotes.classList.toggle('on'); }
+    else if (k === 'g' || k === 'G' || k === 'o' || k === 'O'){ elJump.classList.toggle('on'); }
+    else if (k === 't' || k === 'T'){ timer(); }
+    else if (k === 'p' || k === 'P'){ window.print(); }
+  });
+
+  /* ---------- clique para avançar ---------- */
+  document.getElementById('deck').addEventListener('click', function(e){
+    if (elJump.classList.contains('on')) return;
+    (e.clientX < window.innerWidth * 0.18) ? prev() : next();
+  });
+
+  /* ---------- início ---------- */
+  var h = parseInt((location.hash || '').replace('#', ''), 10);
+  show(isNaN(h) ? 0 : h - 1, false);
+  console.log('Terraform na Prática · ' + N + ' slides · ' + TOTAL + ' min planejados');
+})();
+</script>
+</body>
+</html>

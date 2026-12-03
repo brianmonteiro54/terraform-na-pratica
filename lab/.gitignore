@@ -1,0 +1,48 @@
+# =============================================================================
+# Terraform
+# =============================================================================
+# Estado, plano e diretório de trabalho nunca vão para o Git.
+# O estado guarda segredo em texto claro, e o plano guarda os valores das
+# variáveis. Os dois são dado sensível.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.bin
+crash.log
+crash.*.log
+
+# O .terraform.lock.hcl É VERSIONADO de propósito: é ele que garante que a sua
+# máquina, a do colega e o runner da pipeline usem o mesmo provider.
+# Por isso ele não aparece nesta lista.
+
+# Override local, que existe só para gambiarra de máquina
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# =============================================================================
+# Credenciais · NUNCA commitar
+# =============================================================================
+*.auto.tfvars
+secrets.tfvars
+.envrc
+.env
+
+# =============================================================================
+# Editor e sistema operacional
+# =============================================================================
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# =============================================================================
+# Saídas locais
+# =============================================================================
+plano.txt
+plano-drift.txt
+*.log
