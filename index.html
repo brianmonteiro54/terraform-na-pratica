@@ -328,6 +328,12 @@ pre .key{color:#6FD9FF}
 .js-anim .slide.dark .an-step.is-on,
 .js-anim .an-step.dk.is-on{box-shadow:0 12px 28px rgba(0,217,209,.25);border-left-color:var(--cy)}
 
+/* ---------- selo de padrão oficial contra hábito de mercado ---------- */
+.ofc,.hab{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;
+  white-space:nowrap}
+.ofc{color:var(--fiap)}
+.hab{color:#9AA2B8;font-weight:700}
+
 /* ---------- saída do plano, revelada linha por linha ---------- */
 .plan{border-left-color:var(--cy)}
 .plan .pl{transition:opacity .35s ease}
@@ -440,7 +446,7 @@ pre .key{color:#6FD9FF}
       <div class="card"><h3><span class="n">01</span> &nbsp;Por que Terraform</h3><p>A infra que ninguém sabe recriar, e o modelo mental da ferramenta</p></div>
       <div class="card"><h3><span class="n">02</span> &nbsp;O ciclo</h3><p>init, plan e apply, ler um plano e o grafo de dependências</p></div>
       <div class="card"><h3><span class="n">03</span> &nbsp;O estado</h3><p>O coração do Terraform, drift, lock e segredo</p></div>
-      <div class="card"><h3><span class="n">04</span> &nbsp;Escrevendo bem</h3><p>Estrutura, módulos, variáveis e a armadilha do count</p></div>
+      <div class="card"><h3><span class="n">04</span> &nbsp;Escrevendo bem</h3><p>Os arquivos, a estrutura, os módulos e a armadilha do count</p></div>
       <div class="card dk" style="grid-column:1/-1"><h3><span class="n" style="color:var(--cy)">05</span> &nbsp;Boas práticas</h3><p>O checklist que evita a maioria dos acidentes, e os erros que custam caro</p></div>
     </div>
     <div class="panel dk">
@@ -709,9 +715,43 @@ terraform apply tfplan</pre></div>
     <div><div class="mod">Módulo</div><div class="num">04</div></div>
     <div class="ttl">
       <h1>Escrevendo bem</h1>
-      <p>Estrutura, módulos, variáveis e a armadilha que destrói recurso sem você pedir</p>
+      <p>Os arquivos, a estrutura, os módulos e a armadilha que destrói recurso sem você pedir</p>
     </div>
   </div>
+</section>
+
+<section class="slide" data-mod="Módulo 04 · Escrevendo bem" data-min="2.5"
+  data-notes="Resolve uma dúvida comum: essa divisão não tem nada a ver com o provider. Troque AWS por Azure e os nomes continuam iguais. Separe o que é regra do que é hábito: oficial são main, variables e outputs, mais README e LICENSE, e é isso que o Registry indexa. O resto é convenção de mercado, e vale seguir, porque cada arquivo separado existe por um motivo de operação: versions é o que o time abre antes de subir versão de provider, providers muda por ambiente, backend ninguém mexe sem avisar. Feche com a frase: o Terraform lê todos os .tf do diretório e junta, então nome de arquivo é organização para gente.">
+  <div class="kicker">AWS, Azure, GCP: a convenção é a mesma</div>
+  <h1>Os arquivos de um projeto</h1>
+  <div class="cols">
+    <div class="tbl-sm">
+      <table>
+        <thead><tr><th style="width:34%">arquivo</th><th>o que vai dentro</th><th style="width:17%">padrão</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">main.tf</td><td>os recursos, e <b>todas</b> as chamadas de módulo</td><td><span class="ofc">oficial</span></td></tr>
+          <tr><td class="mono">variables.tf</td><td>as entradas, com tipo e descrição</td><td><span class="ofc">oficial</span></td></tr>
+          <tr><td class="mono">outputs.tf</td><td>o contrato de saída</td><td><span class="ofc">oficial</span></td></tr>
+          <tr><td class="mono">versions.tf</td><td>required_version e required_providers</td><td><span class="hab">hábito</span></td></tr>
+          <tr><td class="mono">providers.tf</td><td>região, credencial e tags padrão</td><td><span class="hab">hábito</span></td></tr>
+          <tr><td class="mono">backend.tf</td><td>onde o estado mora</td><td><span class="hab">hábito</span></td></tr>
+          <tr><td class="mono">locals.tf</td><td>apelidos e valores calculados</td><td><span class="hab">hábito</span></td></tr>
+          <tr><td class="mono">data.tf</td><td>o que o projeto lê e não cria</td><td><span class="hab">hábito</span></td></tr>
+          <tr><td class="mono">terraform.tfvars</td><td>os valores de um ambiente</td><td><span class="hab">hábito</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel dk">
+      <span class="tag">por que o mercado separa assim</span>
+      <div class="kv">
+        <div><b>versions.tf</b>é o arquivo que o time abre antes de subir versão de provider. Módulo publicado no Registry usa esse nome</div>
+        <div><b>providers.tf</b>região, credencial e tags mudam por ambiente. Separado, o diff fica pequeno e óbvio na revisão</div>
+        <div><b>backend.tf</b>ninguém mexe sem avisar: mudar ali é mudar onde o estado mora</div>
+        <div><b>locals.tf e data.tf</b>nascem quando o main.tf passa de duas telas</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot-note">O Terraform lê todos os .tf do diretório e junta. Nome de arquivo é organização para gente, não instrução para a ferramenta.</div>
 </section>
 
 <section class="slide codeslide" data-mod="Módulo 04 · Escrevendo bem" data-min="2.5"
@@ -871,7 +911,7 @@ resource "aws_s3_bucket" "b" {
 
 <!-- ====================== ENCERRAMENTO ====================== -->
 <section class="slide demo" data-mod="Encerramento" data-min="1"
-  data-notes="Troque para o terminal. Confirme antes da live que a sessão do AWS Academy está viva: aws sts get-caller-identity. Se tiver expirado, pegue a credencial em Lab, AWS Details. Se não der para rodar ao vivo, volte ao slide do plano e leia a saída com a turma.">
+  data-notes="Troque para o terminal. Confirme antes da live que a sessão do AWS Academy está viva: aws sts get-caller-identity. Se tiver expirado, pegue a credencial em Lab, AWS Details. Confirme a página com curl, não com o navegador: o laboratório serve HTTP na porta 80, e navegador moderno tenta HTTPS primeiro e fica esperando até expirar. Se não der para rodar ao vivo, volte ao slide do plano e leia a saída com a turma.">
   <div class="chip">Agora na prática</div>
   <h1 class="sm">Uma EC2 de verdade, e depois a pipeline</h1>
   <div class="cols even" style="align-items:center">
@@ -890,6 +930,7 @@ resource "aws_s3_bucket" "b" {
 $ terraform init
 $ terraform plan -out=tfplan   # leia antes
 $ terraform apply tfplan
+$ curl -s $(terraform output -raw url)
 $ terraform state show aws_instance.web
 
 $ cd ../02-ec2-com-pipeline

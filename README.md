@@ -6,8 +6,8 @@ Dois exemplos, na ordem em que a gente aprende de verdade:
 
 | | o que é | o que você aprende |
 |---|---|---|
-| [`01-primeira-ec2/`](01-primeira-ec2/) | uma EC2 servindo uma página, estado local | o ciclo `init` · `plan` · `apply`, o que tem dentro do estado e o que é drift |
-| [`02-ec2-com-pipeline/`](02-ec2-com-pipeline/) | a mesma EC2 com módulo, estado remoto e CI/CD | como um projeto de verdade é organizado, e por que o apply usa um plano salvo |
+| [`01-primeira-ec2/`](01-primeira-ec2/) | rede e EC2 escritas à mão, estado local | o ciclo `init` · `plan` · `apply`, o grafo de dependências, o estado e o drift |
+| [`02-ec2-com-pipeline/`](02-ec2-com-pipeline/) | a mesma coisa com módulos, estado remoto e CI/CD | como um projeto de verdade é organizado, e por que o apply usa um plano salvo |
 
 O segundo exemplo é o primeiro, crescido. Mesma infraestrutura, estrutura de
 projeto profissional. Compare os dois `main.tf` lado a lado: é a aula inteira
@@ -64,13 +64,20 @@ terraform init                   # baixa o provider, grava o lock
 terraform plan -out=tfplan       # calcula e SALVA o plano
 terraform apply tfplan           # aplica exatamente o que você revisou
 
-terraform output url             # abra no navegador, espere o boot
+# espere cerca de um minuto de boot e confirme com curl
+curl -s "$(terraform output -raw url)" | head -5
 ```
+
+A verificação é com `curl` por um motivo prático: o laboratório serve **HTTP na
+porta 80** e navegador moderno tenta HTTPS primeiro. Como a porta 443 não está
+aberta, a tentativa expira e aparece `ERR_CONNECTION_TIMED_OUT` mesmo com o
+servidor no ar. No navegador, digite o `http://` explicitamente.
 
 Cinco coisas para fazer com esse diretório, na ordem:
 
-1. **Leia o plano.** Antes de aplicar, conte os recursos. A última linha
-   resume: `Plan: 4 to add, 0 to change, 0 to destroy.` O número que importa
+1. **Leia o plano.** São sete recursos: VPC, internet gateway, subnet, tabela
+   de rotas, associação, grupo de segurança e a instância. A última linha
+   resume: `Plan: 7 to add, 0 to change, 0 to destroy.` O número que importa
    é sempre o `to destroy`.
 2. **Abra o estado.** Depois do apply, apareceu um `terraform.tfstate`.
    É JSON. Procure o `id` da instância: é o endereço do mundo real.
@@ -233,7 +240,9 @@ foi ignorado. O repositório clonado funciona de cara, mesmo sem conta na AWS.
 | lição | arquivo |
 |---|---|
 | versões fixas e lock | [`01-primeira-ec2/providers.tf`](01-primeira-ec2/providers.tf) |
-| o grafo nasce das referências | [`01-primeira-ec2/main.tf`](01-primeira-ec2/main.tf) |
+| o grafo nasce das referências | [`01-primeira-ec2/rede.tf`](01-primeira-ec2/rede.tf) |
+| `depends_on` para o que a referência não revela | [`01-primeira-ec2/main.tf`](01-primeira-ec2/main.tf) |
+| módulo externo pinado por commit | [`02-ec2-com-pipeline/main.tf`](02-ec2-com-pipeline/main.tf) |
 | estado remoto com `use_lockfile` | [`02-ec2-com-pipeline/backend.tf`](02-ec2-com-pipeline/backend.tf) |
 | `variable`, `local` e `output` | [`variables.tf`](02-ec2-com-pipeline/variables.tf) · [`locals.tf`](02-ec2-com-pipeline/locals.tf) · [`outputs.tf`](02-ec2-com-pipeline/outputs.tf) |
 | módulo como função | [`modules/servidor_web/`](02-ec2-com-pipeline/modules/servidor_web/) |
@@ -256,6 +265,8 @@ foi ignorado. O repositório clonado funciona de cara, mesmo sem conta na AWS.
 | `UnauthorizedOperation` | a Academy não permite aquela ação | use `t3.micro`/`t3.small`, sem IAM nem VPC nova |
 | `InvalidAMIID.NotFound` | AMI de outra região | confira `regiao` no `.tfvars` |
 | `No valid credential sources found` | nenhuma credencial configurada | `aws configure` ou cole em `~/.aws/credentials` |
+| `ERR_CONNECTION_TIMED_OUT` no navegador | o navegador tentou HTTPS, e só a porta 80 está aberta | confirme com `curl`, ou digite o `http://` na barra de endereço |
+| a página não abre nem com `curl` | o boot ainda não terminou de instalar o nginx | espere um minuto e tente de novo |
 | o plano mostra `-/+` e você não pediu | algum campo imutável mudou | procure `forces replacement` no plano, e **não aplique** |
 
 ---

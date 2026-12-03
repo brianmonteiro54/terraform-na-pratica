@@ -7,9 +7,9 @@
 #   terraform plan    compara código, estado e realidade
 #   terraform apply   executa na ordem do grafo e atualiza o estado
 #
-# São quatro recursos de verdade (um deles é o grupo de segurança) e três
-# consultas. Tudo roda na VPC default da conta, para você não precisar criar
-# rede nenhuma antes de começar.
+# São sete recursos: cinco de rede (em rede.tf), o grupo de segurança e a
+# instância. Nada aqui usa a VPC default da conta: a rede é criada por este
+# código, do zero, e destruída junto no fim.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -36,29 +36,19 @@ data "aws_ami" "al2023" {
   }
 }
 
-# A VPC default da conta. Toda conta nova tem uma, e usar ela aqui evita
-# criar rede só para subir uma máquina de laboratório.
-data "aws_vpc" "default" {
-  default = true
-}
-
-# As subnets dessa VPC. Pegamos a primeira na hora de criar a instância.
-data "aws_subnets" "default" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.default.id]
-  }
-}
-
 # -----------------------------------------------------------------------------
 # Grupo de segurança · quem pode falar com a máquina
 # -----------------------------------------------------------------------------
 # checkov:skip=CKV_AWS_260:porta 80 aberta é o objetivo deste laboratório
 # -----------------------------------------------------------------------------
+# Só a porta 80 entra. Vale saber o efeito colateral: navegador moderno tenta
+# HTTPS primeiro, a porta 443 não está aberta, e a tentativa fica esperando até
+# dar tempo esgotado. Teste com curl, ou digite o http:// na barra de endereço.
+# TLS de verdade não mora na instância: mora num load balancer com certificado.
 resource "aws_security_group" "web" {
   name        = "${var.nome}-web"
   description = "Libera HTTP de entrada e tudo de saida"
-  vpc_id      = data.aws_vpc.default.id
+  vpc_id      = aws_vpc.lab.id
 
   ingress {
     description = "HTTP de qualquer lugar, para a aula"
@@ -91,7 +81,7 @@ resource "aws_security_group" "web" {
 resource "aws_instance" "web" {
   ami           = data.aws_ami.al2023.id
   instance_type = var.tipo_instancia
-  subnet_id     = data.aws_subnets.default.ids[0]
+  subnet_id     = aws_subnet.publica.id
 
   vpc_security_group_ids      = [aws_security_group.web.id]
   associate_public_ip_address = true
@@ -121,4 +111,10 @@ resource "aws_instance" "web" {
   tags = {
     Name = var.nome
   }
+
+  # A instância não referencia a tabela de rotas, então o Terraform não sabe
+  # que depende dela. Sem esta linha, a máquina pode subir antes de a rota
+  # existir, e o dnf falha por falta de internet. É o caso exato em que
+  # depends_on se justifica: dependência real que a referência não revela.
+  depends_on = [aws_route_table_association.publica]
 }

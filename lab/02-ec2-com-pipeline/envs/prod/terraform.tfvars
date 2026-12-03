@@ -15,6 +15,10 @@ projeto         = "live-terraform"
 centro_de_custo = "postech-soat"
 owner           = "aluno-postech"
 
+# Rede: faixa diferente do dev, para um dia os dois conversarem sem colidir
+vpc_cidr = "10.52.0.0/16"
+zonas    = 2
+
 tipo_instancia = "t3.small"
 
 regras_de_entrada = {

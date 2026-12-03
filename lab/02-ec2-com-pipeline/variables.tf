@@ -56,6 +56,28 @@ variable "tipo_instancia" {
   }
 }
 
+variable "vpc_cidr" {
+  description = "Faixa de IP da VPC deste ambiente"
+  type        = string
+  default     = "10.42.0.0/16"
+
+  validation {
+    condition     = can(cidrnetmask(var.vpc_cidr))
+    error_message = "Informe um CIDR válido, por exemplo 10.42.0.0/16."
+  }
+}
+
+variable "zonas" {
+  description = "Quantas zonas de disponibilidade usar para as subnets"
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.zonas >= 1 && var.zonas <= 3
+    error_message = "Use de 1 a 3 zonas."
+  }
+}
+
 variable "regras_de_entrada" {
   description = <<-TEXTO
     Regras de entrada do grupo de segurança, indexadas por nome.

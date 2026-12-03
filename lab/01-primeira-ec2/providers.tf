@@ -1,28 +1,20 @@
 # =============================================================================
-# Providers · versões fixas e tags automáticas
+# Providers · quem fala com a nuvem, e como
 # =============================================================================
-# Duas decisões que aparecem na live e valem para qualquer projeto:
+# Aqui mora a configuração do provider: região, credencial e tags padrão. As
+# versões ficam em versions.tf, separadas de propósito.
 #
-#   required_version  trava a versão do Terraform. Sem isso, cada máquina roda
-#                     uma versão diferente e o plano muda sem o código mudar.
-#   version "~> 6.0"  permite 6.1, 6.2 ... e proíbe o salto para a 7.0, que é
-#                     onde moram as mudanças que quebram.
+# Por que o mercado separa os dois
+# --------------------------------
+# Isto muda por ambiente: dev e prod podem estar em regiões ou contas
+# diferentes. Já a versão do provider é a mesma em todos os ambientes, e muda
+# por decisão de atualização. Misturar as duas coisas num arquivo só deixa o
+# diff confuso na revisão.
 #
-# Repare que NÃO existe bloco backend aqui: este exemplo usa estado local, de
-# propósito, para você abrir o arquivo terraform.tfstate e ver o que tem dentro.
-# O exemplo 02 mostra como fica com estado remoto.
+# Credencial não aparece em lugar nenhum deste código: o provider lê do
+# ambiente, de ~/.aws/credentials ou das variáveis AWS_*. Credencial em
+# arquivo .tf é o erro mais caro desta lista.
 # =============================================================================
-
-terraform {
-  required_version = ">= 1.11"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 6.0"
-    }
-  }
-}
 
 provider "aws" {
   region = var.regiao

@@ -12,6 +12,10 @@ centro_de_custo = "postech-soat"
 owner           = "aluno-postech"
 
 # A instância mais barata que a Academy permite.
+# Rede: a faixa do dev
+vpc_cidr = "10.42.0.0/16"
+zonas    = 2
+
 tipo_instancia = "t3.micro"
 
 # -----------------------------------------------------------------------------

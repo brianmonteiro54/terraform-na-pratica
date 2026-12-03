@@ -16,8 +16,13 @@ output "ip_publico" {
 }
 
 output "url" {
-  description = "Endereço HTTP da página servida pela instância"
+  description = "Endereço da página. HTTP, porta 80: a instância não serve TLS"
   value       = "http://${aws_instance.este.public_ip}"
+}
+
+output "como_testar" {
+  description = "Comando que confirma o servidor no ar sem depender do navegador"
+  value       = "curl -s http://${aws_instance.este.public_ip} | head -5"
 }
 
 output "id_do_grupo_de_seguranca" {

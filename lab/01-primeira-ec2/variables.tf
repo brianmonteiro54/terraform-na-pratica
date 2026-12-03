@@ -23,6 +23,17 @@ variable "nome" {
   }
 }
 
+variable "vpc_cidr" {
+  description = "Faixa de IP da VPC criada por este laboratório"
+  type        = string
+  default     = "10.42.0.0/16"
+
+  validation {
+    condition     = can(cidrnetmask(var.vpc_cidr))
+    error_message = "Informe um CIDR válido, por exemplo 10.42.0.0/16."
+  }
+}
+
 variable "tipo_instancia" {
   description = "Tipo da instância EC2"
   type        = string

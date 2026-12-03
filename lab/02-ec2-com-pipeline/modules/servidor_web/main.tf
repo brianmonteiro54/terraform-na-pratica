@@ -48,6 +48,9 @@ resource "aws_security_group" "este" {
 # do grupo. É a forma atual do provider AWS: cada regra tem id próprio, e uma
 # mudança em uma não reescreve as outras.
 # -----------------------------------------------------------------------------
+# Abrir só a porta 80 tem um efeito colateral que confunde: navegador moderno
+# tenta HTTPS antes, a 443 não está aberta, e a tentativa expira. Use curl, ou
+# digite o http:// explicitamente. TLS pertence a um load balancer, não aqui.
 resource "aws_vpc_security_group_ingress_rule" "entrada" {
   for_each = var.regras_de_entrada
 

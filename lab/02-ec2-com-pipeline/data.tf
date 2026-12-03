@@ -22,18 +22,6 @@ data "aws_ami" "al2023" {
   }
 }
 
-# A VPC default da conta, para o laboratório não precisar criar rede.
-data "aws_vpc" "default" {
-  default = true
-}
-
-data "aws_subnets" "default" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.default.id]
-  }
-}
-
 # Quem está rodando o Terraform agora. Útil no output, para você conferir em
 # qual conta o apply vai cair antes de confirmar.
 data "aws_caller_identity" "atual" {}

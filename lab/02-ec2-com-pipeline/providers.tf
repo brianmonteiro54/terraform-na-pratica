@@ -1,21 +1,15 @@
 # =============================================================================
-# Providers · Exemplo 02
+# Providers · quem fala com a nuvem, e como
 # =============================================================================
-# Igual ao exemplo 01, com uma diferença importante: as tags obrigatórias agora
-# vêm de local.tags_comuns, calculado a partir das variáveis do ambiente. Assim
-# dev e prod se identificam sozinhos, sem ninguém repetir tag em recurso algum.
+# Região, credencial e tags padrão. As versões ficam em versions.tf.
+#
+# A diferença em relação ao exemplo 01: as tags obrigatórias agora vêm de
+# local.tags_comuns, calculado a partir das variáveis do ambiente. Assim dev e
+# prod se identificam sozinhos, sem ninguém repetir tag em recurso algum.
+#
+# Credencial não aparece neste código. O provider lê do ambiente, e na pipeline
+# vem dos secrets do repositório.
 # =============================================================================
-
-terraform {
-  required_version = ">= 1.11"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 6.0"
-    }
-  }
-}
 
 provider "aws" {
   region = var.regiao
