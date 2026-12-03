@@ -19,7 +19,8 @@
 # main, mesmo quando o CI que terminou foi o da dev.
 #
 #   Plan     terraform plan -out=tfplan, guardado como artefato
-#   Apply    baixa aquele tfplan e aplica, depois do environment deploy-<amb>
+#   Apply    baixa aquele tfplan e aplica, depois do environment deploy-<amb>.
+#            Roda sempre que o Plan passa, mesmo com "No changes".
 #   Verify   planeja de novo: depois do apply não pode sobrar mudança
 #
 # O portão de aprovação mora em Settings > Environments > deploy-dev e
@@ -215,8 +216,9 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Sobe também o plano vazio: o Apply roda mesmo sem mudanças.
       - name: Upload plan artifact
-        if: steps.plan.outputs.has_changes == 'true'
+        if: steps.plan.outcome == 'success'
         uses: actions/upload-artifact@v6.0.0
         with:
           name: tfplan-${{ env.ENV_NAME }}-${{ env.DEPLOY_SHA }}
@@ -233,7 +235,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: plan
-    if: needs.plan.outputs.has_changes == 'true'
+    # Sempre que o Plan passa, com ou sem mudanças. Um plano vazio aplica
+    # "0 added, 0 changed, 0 destroyed", mas o job registra a execução e
+    # publica os outputs (URL, IP) no resumo do run. Para voltar a aplicar só
+    # quando há mudança, use: needs.plan.outputs.has_changes == 'true'
+    if: needs.plan.result == 'success'
     environment: deploy-${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }}
     defaults:
       run:
