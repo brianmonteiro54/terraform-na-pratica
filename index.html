@@ -491,7 +491,7 @@ pre .key{color:#6FD9FF}
   <div class="foot-note">Terraform não é a única ferramenta de IaC. É a que fala com quase tudo, com o mesmo fluxo de trabalho.</div>
 </section>
 
-<section class="slide" data-mod="Módulo 01 · Por que Terraform" data-min="2.5"
+<section class="slide" data-mod="Módulo 01 · Por que Terraform" data-min="2.5" data-anim="mapa"
   data-notes="A animação acende peça por peça. Este é o slide a que você volta sempre que a turma se perder: quatro peças, e o plan é a comparação entre três delas.">
   <div class="kicker">O modelo mental</div>
   <h1 class="sm">Quatro peças, e só</h1>
@@ -525,6 +525,7 @@ pre .key{color:#6FD9FF}
     </div>
   </div>
   <div class="anim-cap" style="margin-bottom:auto">quatro peças, e o fluxo passa por todas elas</div>
+  <div class="anim-hint">↻ R repete</div>
 </section>
 
 <!-- ====================== MÓDULO 02 · O CICLO ====================== -->
@@ -539,7 +540,7 @@ pre .key{color:#6FD9FF}
   </div>
 </section>
 
-<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5"
+<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5" data-anim="ciclo"
   data-notes="A animação percorre os três comandos com a legenda embaixo. Martele: plan não muda nada, e apply sem plano salvo aplica o que ele recalcular na hora, não o que você revisou.">
   <div class="kicker">Três comandos</div>
   <h1>init, plan, apply</h1>
@@ -555,10 +556,11 @@ terraform apply tfplan</pre></div>
     <div class="panel dk an-step"><span class="tag">e os outros</span><h3>fmt, validate, destroy</h3>
       <p><b style="color:#fff">fmt</b> e <b style="color:#fff">validate</b> entram no CI. <b style="color:#fff">destroy</b> é a palavra que não se digita em produção.</p></div>
   </div>
-  <div class="anim-cap">init prepara · plan calcula · apply executa</div>
+  <div class="anim-cap">o ciclo começa no <b>init</b></div>
+  <div class="anim-hint">↻ R repete</div>
 </section>
 
-<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="3"
+<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="3" data-anim="plano"
   data-notes="A habilidade mais importante da aula. A animação revela linha por linha e termina acendendo o resumo. Diga a frase: o número que você precisa olhar é o to destroy, e ele precisa ser zero quando você não pediu para destruir nada.">
   <div class="kicker">A habilidade que evita acidente</div>
   <h1>Ler um plano sem medo</h1>
@@ -593,9 +595,10 @@ terraform apply tfplan</pre></div>
       <div class="anim-cap">o plano lista cada ação, uma por uma</div>
     </div>
   </div>
+  <div class="anim-hint">↻ R repete</div>
 </section>
 
-<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5"
+<section class="slide" data-mod="Módulo 02 · O ciclo" data-min="2.5" data-anim="grafo"
   data-notes="A animação monta o grafo na ordem das dependências. O recado prático: você não controla a ordem com a posição no arquivo, controla com referência entre recursos.">
   <div class="kicker">Por que a ordem funciona</div>
   <h1>O grafo de dependências</h1>
@@ -622,6 +625,7 @@ terraform apply tfplan</pre></div>
     </div>
   </div>
   <div class="foot-note">Para ver o grafo do seu projeto: <b>terraform graph | dot -Tsvg &gt; grafo.svg</b></div>
+  <div class="anim-hint">↻ R repete</div>
 </section>
 
 <!-- ====================== MÓDULO 03 · O ESTADO ====================== -->
@@ -636,7 +640,7 @@ terraform apply tfplan</pre></div>
   </div>
 </section>
 
-<section class="slide" data-mod="Módulo 03 · O estado" data-min="3"
+<section class="slide" data-mod="Módulo 03 · O estado" data-min="3" data-anim="estado" data-ritmo="1.5"
   data-notes="A animação mostra as três colunas em sincronia, depois alguém mexe no console e a coluna do mundo real diverge. O plan detecta. Frase para repetir: drift é o mundo real discordando do estado.">
   <div class="kicker">O coração do Terraform</div>
   <h1>Código, estado e realidade</h1>
@@ -659,6 +663,7 @@ terraform apply tfplan</pre></div>
     </ul>
   </div>
   <div class="foot-note">Para olhar sem arriscar: <b>terraform state list</b> e <b>terraform state show &lt;endereço&gt;</b></div>
+  <div class="anim-hint">↻ R repete</div>
 </section>
 
 <section class="slide codeslide" data-mod="Módulo 03 · O estado" data-min="2.5"
@@ -777,7 +782,7 @@ output "endpoint" {
   </div>
 </section>
 
-<section class="slide" data-mod="Módulo 04 · Escrevendo bem" data-min="3"
+<section class="slide" data-mod="Módulo 04 · Escrevendo bem" data-min="3" data-anim="foreach"
   data-notes="A armadilha clássica, e a animação prova na tela. Remover o item do meio de uma lista com count reindexa tudo depois dele: o terceiro recurso é destruído e recriado sem você pedir. Com for_each a chave é o nome, e só o removido sai.">
   <div class="kicker">A armadilha que destrói recurso</div>
   <h1>count ou for_each</h1>
@@ -821,6 +826,7 @@ resource "aws_s3_bucket" "b" {
     <div class="anim-cap">três buckets, declarados das duas formas</div>
   </div>
   <div class="foot-note">Migrar de count para for_each não é só trocar a palavra: cada recurso precisa de um <b>state mv</b></div>
+  <div class="anim-hint">↻ R repete</div>
 </section>
 
 <!-- ====================== MÓDULO 05 · BOAS PRÁTICAS ====================== -->
@@ -887,8 +893,9 @@ $ terraform apply tfplan
 $ terraform state show aws_instance.web
 
 $ cd ../02-ec2-com-pipeline
-$ make plan  ENV=dev           # estado remoto
-$ make apply ENV=dev           # aplica o plano salvo
+$ terraform init -backend-config=envs/dev/backend.hcl
+$ terraform plan -var-file=envs/dev/terraform.tfvars -out=tfplan
+$ terraform apply tfplan       # o plano aprovado
 
 # no GitHub: plan comentado no pull request,
 # apply só depois de aprovado</pre>
@@ -992,6 +999,226 @@ $ make apply ENV=dev           # aplica o plano salvo
      Cada slide com data-anim roda sua cena ao entrar, e a cena para ao sair.
      R repete. Na impressão, tudo vai para o estado final. */
   stage.classList.add('js-anim');
+  /* Ritmo das cenas. RITMO vale para todas; um slide pode pedir mais tempo
+     com data-ritmo="1.5" na própria section, e os dois se multiplicam.
+     Aumente se a turma precisar de mais tempo para ler. */
+  var RITMO = 2;
+
+  var A = {
+    timers: [],
+    fator: 1,
+    stop: function(){ this.timers.forEach(clearTimeout); this.timers = []; },
+    at: function(ms, fn){ this.timers.push(setTimeout(fn, ms * RITMO * this.fator)); },
+    cap: function(s, texto, tom){
+      var el = s.querySelector('.anim-cap');
+      if (!el) return;
+      el.className = 'anim-cap' + (tom ? ' ' + tom : '');
+      el.innerHTML = texto;
+    },
+    clr: function(el, cls){ if (el) cls.split(' ').forEach(function(c){ el.classList.remove(c); }); },
+    steps: function(s){ return [].slice.call(s.querySelectorAll('.an-step')); }
+  };
+
+  var CENAS = {
+    /* o mapa: o fluxo passando por cada peça */
+    mapa: function(s){
+      var hub   = s.querySelector('.hub');
+      var chips = [].slice.call(s.querySelectorAll('.svcs .chip'));
+      var setas = [].slice.call(s.querySelectorAll('.arrow'));
+      var backs = [].slice.call(s.querySelectorAll('.back'));
+      var acts  = [].slice.call(s.querySelectorAll('.act'));
+      var todos = [hub].concat(chips, setas, backs, acts).filter(Boolean);
+      var pulso = function(el){
+        if (!el) return;
+        el.style.transition = 'transform .4s ease, box-shadow .4s ease';
+        el.style.transform  = 'translateY(-3px) scale(1.02)';
+        el.style.boxShadow  = '0 10px 24px rgba(237,20,91,.22)';
+        A.at(1100, function(){ el.style.transform = ''; el.style.boxShadow = ''; });
+      };
+      var ciclo = function(){
+        todos.forEach(function(e){ e.style.transform = ''; e.style.boxShadow = ''; });
+        A.cap(s, 'você declara o <b>desejo</b> em arquivos .tf');
+        A.at(300,  function(){ chips.forEach(pulso); });
+        A.at(1500, function(){ pulso(setas[0]); pulso(hub);
+                               A.cap(s, 'o Terraform lê o código e carrega o <b>estado</b>'); });
+        A.at(2900, function(){ pulso(setas[1]); pulso(backs[0]);
+                               A.cap(s, 'o <b>provider</b> traduz tudo para chamadas de API'); });
+        A.at(4200, function(){ pulso(backs[1]); pulso(backs[2]);
+                               A.cap(s, 'ele consulta o que <b>existe de verdade</b> e confere com o estado'); });
+        A.at(5500, function(){ acts.forEach(pulso);
+                               A.cap(s, 'o <b>plano</b> é a diferença entre essas três colunas'); });
+        A.at(7800, ciclo);
+      };
+      ciclo();
+    },
+
+    /* init, plan, apply, e o detalhe do plano salvo */
+    ciclo: function(s){
+      var p = A.steps(s);
+      var limpa = function(){ p.forEach(function(e){ A.clr(e, 'is-on is-done is-bad'); }); };
+      var loop = function(){
+        limpa();
+        A.cap(s, 'o ciclo começa no <b>init</b>');
+        A.at(800,  function(){ p[0].classList.add('is-on');
+                               A.cap(s, '<b>init</b> · baixa o provider, configura o backend e grava o lock'); });
+        A.at(2500, function(){ p[0].classList.replace('is-on','is-done'); p[1].classList.add('is-on');
+                               A.cap(s, '<b>plan</b> · lê o código, consulta a realidade e calcula a diferença'); });
+        A.at(4200, function(){ A.cap(s, 'o plan <b>não muda nada</b>. É o momento de decidir, e de recusar'); });
+        A.at(6000, function(){ p[1].classList.replace('is-on','is-done'); p[2].classList.add('is-on');
+                               A.cap(s, '<b>apply</b> · executa na ordem do grafo e atualiza o estado', 'ok'); });
+        A.at(7900, function(){ p[2].classList.replace('is-on','is-done'); p[3].classList.add('is-on');
+                               A.cap(s, 'sem plano salvo, o apply <b>recalcula na hora</b>, e pode não ser o que você revisou', 'bad'); });
+        A.at(9900, function(){ p[3].classList.replace('is-on','is-done'); p[4].classList.add('is-on');
+                               A.cap(s, '<b>fmt</b> e <b>validate</b> ficam no CI, não na sua memória'); });
+        A.at(12200, loop);
+      };
+      loop();
+    },
+
+    /* a saída do plano, revelada ação por ação */
+    plano: function(s){
+      var ls  = [].slice.call(s.querySelectorAll('.plan [data-p]'));
+      var sum = s.querySelector('.plan .sum');
+      var grupo = function(g){ return ls.filter(function(e){ return e.dataset.p === String(g); }); };
+      var mostra = function(g){ grupo(g).forEach(function(e){ e.classList.remove('is-off'); }); };
+      var loop = function(){
+        ls.forEach(function(e){ e.classList.add('is-off'); });
+        if (sum) sum.classList.remove('is-hot');
+        A.cap(s, 'o plano lista cada ação, uma por uma');
+        A.at(900,  function(){ mostra(1);
+                               A.cap(s, '<b>+</b> criar · recurso novo, nada do que já existe é tocado'); });
+        A.at(2700, function(){ mostra(2);
+                               A.cap(s, '<b>~</b> alterar no lugar · continua sendo o mesmo recurso'); });
+        A.at(4500, function(){ mostra(3);
+                               A.cap(s, '<b>-/+</b> destruir e recriar · <b>forces replacement</b>, e aqui o banco morre', 'bad'); });
+        A.at(6400, function(){ mostra(4);
+                               A.cap(s, '<b>-</b> destruir · esse recurso sai do ar', 'bad'); });
+        A.at(8200, function(){ mostra(5); if (sum) sum.classList.add('is-hot');
+                               A.cap(s, 'e a última linha resume tudo: <b>2 to destroy</b>', 'bad'); });
+        A.at(10000, function(){ A.cap(s, 'você pediu para destruir dois recursos? Se não, <b>não aplique</b>', 'bad'); });
+        A.at(12400, loop);
+      };
+      loop();
+    },
+
+    /* o grafo nascendo das referências, e o destroy ao contrário */
+    grafo: function(s){
+      var nd  = [].slice.call(s.querySelectorAll('.dag .nd'));
+      var niv = function(g){ return nd.filter(function(n){ return n.dataset.g === String(g); }); };
+      var limpa  = function(){ nd.forEach(function(n){ A.clr(n, 'is-on is-done is-del'); }); };
+      var acende = function(g){ niv(g).forEach(function(n){ n.classList.add('is-on'); }); };
+      var fecha  = function(g){ niv(g).forEach(function(n){ n.classList.replace('is-on','is-done'); }); };
+      var mata   = function(g){ niv(g).forEach(function(n){ A.clr(n, 'is-on is-done'); n.classList.add('is-del'); }); };
+      var loop = function(){
+        limpa();
+        A.cap(s, 'o Terraform lê as referências e monta o grafo');
+        A.at(800,  function(){ acende(1);
+                               A.cap(s, 'a <b>vpc</b> não referencia ninguém: é a primeira'); });
+        A.at(2400, function(){ fecha(1); acende(2);
+                               A.cap(s, 'as duas <b>subnets</b> referenciam a vpc. Entre si não dependem: sobem em paralelo'); });
+        A.at(4200, function(){ fecha(2); acende(3);
+                               A.cap(s, 'o <b>security group</b> também sai da vpc'); });
+        A.at(5800, function(){ fecha(3); acende(4);
+                               A.cap(s, 'a <b>instância</b> usa subnet e security group: só pode ser a última'); });
+        A.at(7500, function(){ fecha(4);
+                               A.cap(s, 'nada disso veio da ordem no arquivo. Veio das <b>referências</b>', 'ok'); });
+        A.at(9400, function(){ limpa();
+                               A.cap(s, 'e no <b>destroy</b> o caminho é o inverso', 'bad'); });
+        A.at(10100, function(){ mata(4); });
+        A.at(10700, function(){ mata(3); });
+        A.at(11300, function(){ mata(2); });
+        A.at(11900, function(){ mata(1);
+                                A.cap(s, 'de baixo para cima: ninguém é destruído antes de quem depende dele', 'bad'); });
+        A.at(14200, loop);
+      };
+      loop();
+    },
+
+    /* as três colunas em sincronia, o drift e a volta */
+    estado: function(s){
+      var cols = {};
+      [].slice.call(s.querySelectorAll('.tri .col')).forEach(function(c){ cols[c.dataset.t] = c; });
+      var bd = cols.real ? cols.real.querySelector('.bd') : null;
+      if (bd && !bd.dataset.orig) bd.dataset.orig = bd.innerHTML;
+      var orig = bd ? bd.dataset.orig : '';
+      var loop = function(){
+        for (var k in cols) A.clr(cols[k], 'is-on is-ok is-bad');
+        if (bd) bd.innerHTML = orig;
+        A.cap(s, 'são três colunas, e o plan compara as três');
+        A.at(900,  function(){ cols.code.classList.add('is-on');
+                               A.cap(s, 'o <b>código</b> é o desejo: quero 1 bucket e 2 instâncias'); });
+        A.at(2900, function(){ cols.code.classList.replace('is-on','is-ok'); cols.state.classList.add('is-on');
+                               A.cap(s, 'o <b>estado</b> é a memória: o que já foi criado, com o id real de cada um'); });
+        A.at(4900, function(){ cols.state.classList.replace('is-on','is-ok'); cols.real.classList.add('is-on');
+                               A.cap(s, 'e o <b>mundo real</b> é consultado na hora, a cada plan'); });
+        A.at(6700, function(){ cols.real.classList.replace('is-on','is-ok');
+                               A.cap(s, 'as três concordam: <b>No changes</b>', 'ok'); });
+        A.at(8900, function(){ cols.real.classList.remove('is-ok'); cols.real.classList.add('is-bad');
+                               if (bd) bd.innerHTML = '1 bucket<br>1 instância';
+                               A.cap(s, 'alguém apaga uma instância pelo console', 'bad'); });
+        A.at(11100, function(){ A.cap(s, 'esse é o <b>drift</b>: o estado diz 2, a realidade tem 1, e o plan acusa <b>1 to add</b>', 'bad'); });
+        A.at(13500, function(){ cols.real.classList.remove('is-bad'); cols.real.classList.add('is-ok');
+                                if (bd) bd.innerHTML = orig;
+                                A.cap(s, 'o apply recria o que faltava e as três voltam a concordar', 'ok'); });
+        A.at(16200, loop);
+      };
+      loop();
+    },
+
+    /* a armadilha do count, e o for_each resolvendo */
+    foreach: function(s){
+      var rows = {};
+      [].slice.call(s.querySelectorAll('.fe-row')).forEach(function(r){ rows[r.dataset.fe] = r; });
+      var itens = function(r){ return [].slice.call(rows[r].querySelectorAll('.fe-i')); };
+      var C = itens('count'), E = itens('each');
+      C.concat(E).forEach(function(e){ if (!e.dataset.orig) e.dataset.orig = e.innerHTML; });
+      var loop = function(){
+        C.concat(E).forEach(function(e){
+          A.clr(e, 'is-dim is-kill is-gone is-rep is-keep');
+          e.innerHTML = e.dataset.orig;
+        });
+        A.clr(rows.count, 'is-focus'); A.clr(rows.each, 'is-focus');
+        A.cap(s, 'três buckets, declarados das duas formas');
+        A.at(1100, function(){ C[1].classList.add('is-kill'); E[1].classList.add('is-kill');
+                               A.cap(s, 'você remove <b>backup</b>, o item do meio da lista'); });
+        A.at(2900, function(){ rows.count.classList.add('is-focus');
+                               A.cap(s, 'com <b>count</b>, o endereço do recurso é a <b>posição</b>'); });
+        A.at(4100, function(){ C[1].classList.add('is-gone'); });
+        A.at(4800, function(){ C[2].innerHTML = '<b>[1]</b>media'; C[2].classList.add('is-kill');
+                               A.cap(s, 'o que era <b>[2]</b> virou <b>[1]</b>: para o Terraform, o recurso [1] mudou de nome', 'bad'); });
+        A.at(6600, function(){ C[2].classList.remove('is-kill'); C[2].classList.add('is-rep');
+                               A.cap(s, 'e trocar o nome do bucket <b>força a recriação</b>: 1 destruído, 1 recriado', 'bad'); });
+        A.at(8400, function(){ A.cap(s, 'ninguém pediu isso: você só <b>tirou um item de uma lista</b>', 'bad'); });
+        A.at(10400, function(){ A.clr(rows.count, 'is-focus'); rows.each.classList.add('is-focus');
+                                A.cap(s, 'com <b>for_each</b>, o endereço é a <b>chave</b>, não a posição'); });
+        A.at(11600, function(){ E[1].classList.add('is-gone');
+                                E[0].classList.add('is-keep'); E[2].classList.add('is-keep');
+                                A.cap(s, 'só a chave <b>["backup"]</b> sai. logs e media nem são tocados', 'ok'); });
+        A.at(13600, function(){ A.cap(s, 'a regra prática: <b>for_each</b> quando os itens têm nome, e quase sempre têm', 'ok'); });
+        A.at(16000, loop);
+      };
+      loop();
+    }
+  };
+
+  function playAnim(s){
+    A.stop();
+    var nome = s.dataset.anim;
+    if (!nome || !CENAS[nome]) return;
+    A.fator = parseFloat(s.dataset.ritmo) || 1;
+    A.at(350, function(){ CENAS[nome](s); });
+  }
+
+  function finishAnims(){
+    A.stop();
+    stage.classList.remove('js-anim');
+  }
+  window.addEventListener('beforeprint', finishAnims);
+  window.addEventListener('afterprint', function(){
+    stage.classList.add('js-anim');
+    playAnim(S[i]);
+  });
+
   /* ---------- navegação ---------- */
   var elMod = document.getElementById('mod'),
       elNum = document.getElementById('num'),
@@ -1015,6 +1242,7 @@ $ make apply ENV=dev           # aplica o plano salvo
     elChrome.classList.toggle('on-dark', dark);
     elNotesTxt.textContent = s.dataset.notes || '(sem nota para este slide)';
     if (push !== false) history.replaceState(null, '', '#' + (i + 1));
+    playAnim(s);
     pace();
   }
   function next(){ show(i + 1); }
@@ -1073,6 +1301,7 @@ $ make apply ENV=dev           # aplica o plano salvo
     }
     else if (k === 'n' || k === 'N'){ elNotes.classList.toggle('on'); }
     else if (k === 'g' || k === 'G' || k === 'o' || k === 'O'){ elJump.classList.toggle('on'); }
+    else if (k === 'r' || k === 'R'){ playAnim(S[i]); }
     else if (k === 't' || k === 'T'){ timer(); }
     else if (k === 'p' || k === 'P'){ window.print(); }
   });

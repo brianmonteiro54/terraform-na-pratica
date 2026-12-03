@@ -132,20 +132,37 @@ aws s3api put-public-access-block --bucket "$TF_BACKEND_BUCKET" \
 
 ### 2. Rodar
 
+Três diferenças em relação ao exemplo 01, e todas aparecem na linha de comando:
+o `init` recebe a configuração do backend, o `plan` recebe o arquivo de
+variáveis do ambiente, e o `apply` recebe o plano salvo.
+
 ```bash
 cd 02-ec2-com-pipeline
 
-make init  ENV=dev     # configura o backend e baixa o provider
-make plan  ENV=dev     # salva o plano em tfplan.bin
-make apply ENV=dev     # aplica o plano salvo, sem recalcular
-make output ENV=dev
+# init: duas configurações de backend. A segunda traz o bucket, que não é
+# versionado no Git
+terraform init \
+  -backend-config=envs/dev/backend.hcl \
+  -backend-config="bucket=$TF_BACKEND_BUCKET"
 
-make destroy ENV=dev   # no fim da aula
+# plan: o -var-file escolhe o ambiente, o -out salva o plano
+terraform plan -var-file=envs/dev/terraform.tfvars -out=tfplan
+
+# apply: executa o arquivo, sem recalcular nada
+terraform apply tfplan
+
+terraform output
 ```
 
-`make` sem argumento lista todos os comandos. Cada um deles é um
-`terraform` com os parâmetros certos: o Makefile existe para ninguém errar o
-`-var-file` às duas da manhã.
+Para trabalhar no outro ambiente, troque `dev` por `prod` nos três caminhos.
+São três trocas, e isso é de propósito: é o atrito que faz você notar em qual
+ambiente está antes de apertar enter.
+
+No fim da aula:
+
+```bash
+terraform destroy -var-file=envs/dev/terraform.tfvars
+```
 
 Detalhes: [`02-ec2-com-pipeline/README.md`](02-ec2-com-pipeline/README.md).
 
@@ -207,7 +224,7 @@ foi ignorado. O repositório clonado funciona de cara, mesmo sem conta na AWS.
 > ```
 > Aqui os passos estão escritos à mão, um por um, porque o objetivo é você
 > poder ler cada linha. O `tflint` está configurado em
-> `02-ec2-com-pipeline/.tflint.hcl` e roda local com `make lint`.
+> `02-ec2-com-pipeline/.tflint.hcl` e roda local com `tflint --recursive`.
 
 ---
 

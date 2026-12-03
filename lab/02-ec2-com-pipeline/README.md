@@ -23,7 +23,6 @@ Mesma infraestrutura do exemplo 01. O que muda é tudo em volta:
 ├── main.tf           SÓ chamada de módulo. Nenhum recurso solto
 ├── variables.tf      a entrada deste ambiente
 ├── outputs.tf        o que este estado expõe
-├── Makefile          os atalhos do ciclo, com guarda contra erro bobo
 ├── .tflint.hcl       o que o validate não pega
 │
 ├── modules/
@@ -46,27 +45,35 @@ envelhece mal e ninguém sabe mais o que está onde.
 ```bash
 export TF_BACKEND_BUCKET=o-nome-do-seu-bucket   # veja o README da raiz
 
-make init  ENV=dev
-make plan  ENV=dev        # salva o plano em tfplan.bin
-make apply ENV=dev        # aplica o plano salvo e apaga o arquivo
-make output ENV=dev
+terraform init \
+  -backend-config=envs/dev/backend.hcl \
+  -backend-config="bucket=$TF_BACKEND_BUCKET"
 
-make destroy ENV=dev
+terraform plan -var-file=envs/dev/terraform.tfvars -out=tfplan
+terraform apply tfplan
+terraform output
+
+terraform destroy -var-file=envs/dev/terraform.tfvars
 ```
 
-`make` sem argumento lista tudo. Dois comandos que valem conhecer:
+Repare no que mudou em relação ao exemplo 01: três comandos agora carregam o
+ambiente no próprio parâmetro. O `init` diz onde o estado mora, o `plan` diz
+quais valores usar, e o `apply` recebe o plano já calculado.
+
+Antes de abrir o pull request, rode o que o CI vai rodar:
 
 ```bash
-make check ENV=dev     # fmt-check + validate, o mínimo que o CI exige
-make lint              # tflint, se você tiver instalado
+terraform fmt -check -recursive .
+terraform validate
+tflint --recursive          # se tiver o tflint instalado
 ```
 
 ### Por que o apply usa um arquivo
 
-`make plan` grava `tfplan.bin`. `make apply` executa **aquele** arquivo, sem
-recalcular. Entre o seu "li o plano e está ok" e o apply, o mundo pode mudar:
-alguém sobe um recurso, alguém mexe no console. Aplicando o plano salvo, o que
-acontece é o que você aprovou, e nada mais.
+`terraform plan -out=tfplan` grava o plano. `terraform apply tfplan` executa
+**aquele** arquivo, sem recalcular. Entre o seu "li o plano e está ok" e o
+apply, o mundo pode mudar: alguém sobe um recurso, alguém mexe no console.
+Aplicando o plano salvo, o que acontece é o que você aprovou, e nada mais.
 
 Se o estado mudou nesse meio tempo, o Terraform recusa o plano e manda
 planejar de novo. É o comportamento certo.
