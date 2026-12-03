@@ -313,10 +313,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6.0.2
 
+      # Python 3.12, sem patch fixo, por dois motivos:
+      #   - o ubuntu-latest virou 26.04, e o 3.13.12 só tem build para 22.04 e
+      #     24.04. Sem o patch, o setup-python pega o mais novo da imagem.
+      #   - o Checkov 3.2.354 exige rustworkx<0.14, que só tem wheel pronto até
+      #     o 3.12. No 3.13 o pip precisa compilar com Rust. O 3.12 também é o
+      #     último Python que essa versão do Checkov declara suportar.
+      # Quem fixa a ferramenta é o CHECKOV_VERSION.
       - name: Setup Python
         uses: actions/setup-python@v6.2.0
         with:
-          python-version: '3.13.12'
+          python-version: '3.12'
 
       - name: Cache pip packages
         uses: actions/cache@v5
@@ -417,8 +424,11 @@ jobs:
           version: 'v0.69.3'
           skip-dirs: '.external_modules,.terraform'
 
+      # Só roda se o passo anterior rodou: é ele que instala o Trivy
+      # (skip-setup-trivy abaixo). Sem isso, uma falha lá em cima vira um
+      # "trivy: command not found" aqui e esconde a causa.
       - name: Trivy SARIF report
-        if: always()
+        if: ${{ !cancelled() && steps.trivy.outcome != 'skipped' }}
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'config'
@@ -433,7 +443,7 @@ jobs:
           skip-dirs: '.external_modules,.terraform'
 
       - name: Upload Trivy SARIF to GitHub Security
-        if: always()
+        if: ${{ !cancelled() && hashFiles(format('{0}/trivy-results.sarif', env.TF_DIR)) != '' }}
         uses: github/codeql-action/upload-sarif@v4.36.0
         with:
           sarif_file: ${{ env.TF_DIR }}/trivy-results.sarif
@@ -525,18 +535,23 @@ jobs:
             }
 
       # Mantém o resultado do job como "failure" quando há achado, para o CI Gate
-      # registrar o aviso.
+      # registrar o aviso. Scanner que nem rodou também não é "OK".
       - name: Evaluate results
         if: ${{ !cancelled() }}
         env:
           CHECKOV_OUTCOME: ${{ steps.checkov.outcome }}
           TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
         run: |
-          if [[ "$CHECKOV_OUTCOME" == "failure" || "$TRIVY_OUTCOME" == "failure" ]]; then
-            echo "::error::Achados de segurança: Checkov=${CHECKOV_OUTCOME}, Trivy=${TRIVY_OUTCOME}. Veja os relatórios e a aba Security."
-            exit 1
+          if [[ "$CHECKOV_OUTCOME" == "success" && "$TRIVY_OUTCOME" == "success" ]]; then
+            echo "✅ Security OK"
+            exit 0
           fi
-          echo "✅ Security OK"
+          if [[ "$CHECKOV_OUTCOME" == "skipped" || "$TRIVY_OUTCOME" == "skipped" ]]; then
+            echo "::error::Scanner não rodou (Checkov=${CHECKOV_OUTCOME}, Trivy=${TRIVY_OUTCOME}): um passo anterior falhou. A causa é o primeiro passo vermelho deste job."
+          else
+            echo "::error::Achados de segurança: Checkov=${CHECKOV_OUTCOME}, Trivy=${TRIVY_OUTCOME}. Veja os relatórios e a aba Security."
+          fi
+          exit 1
 
   # ===========================================================================
   # Job 4: Infracost — Cost Estimate (PRs only)
