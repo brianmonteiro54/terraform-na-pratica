@@ -1,186 +1,436 @@
 # =============================================================================
-# Terraform CD · aplica o plano que foi revisado
+# Terraform CD · lab/02-ec2-com-pipeline
 # =============================================================================
-# A regra da live, aqui em forma de pipeline: o apply NÃO recalcula nada.
+# Versão direta do terraform-cd.yml do brianmonteiro54/devops-template, sem
+# workflow_call.
 #
-#   job 1 · plano       terraform plan -out=tfplan.bin, guardado como artefato
-#   job 2 · aplicação   baixa o mesmo arquivo e roda terraform apply tfplan.bin
+# A branch decide o ambiente, como no template:
 #
-# Entre os dois jobs está o portão: o job de aplicação declara `environment`,
-# e um environment do GitHub pode exigir aprovação de outra pessoa. É ali que
-# alguém olha o plano antes de a mudança existir.
+#   push em main     aplica prod
+#   push em dev      aplica dev
+#   Run workflow     o ambiente da branch escolhida em "Use workflow from"
+#                    (na main, exige justificativa). Outras branches são
+#                    recusadas.
 #
-# O apply recusa um plano velho: se o estado mudou depois do plan, o Terraform
-# para e manda planejar de novo. Isso é proteção, não chateação.
+#   Plan     terraform plan -out=tfplan, guardado como artefato
+#   Apply    baixa aquele tfplan e aplica, depois do environment deploy-<amb>
+#   Verify   planeja de novo: depois do apply não pode sobrar mudança
 #
-# Aviso sobre o artefato: tfplan.bin contém os valores das variáveis. Trate
-# como dado sensível. Em projeto de verdade, o par plan/apply mora no mesmo
-# job, ou o artefato é cifrado.
+# O portão de aprovação mora em Settings > Environments > deploy-dev e
+# deploy-prod > Required reviewers. Sem isso o apply roda sozinho.
+#
+# A detecção de drift fica no terraform-drift.yml.
 # =============================================================================
----
 name: Terraform CD
-run-name: "CD · ${{ inputs.ambiente || 'dev' }} (${{ github.event_name }})"
+run-name: "CD · ${{ github.ref_name == 'main' && 'prod' || 'dev' }} (${{ github.event_name }} em ${{ github.ref_name }})"
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
-      - '02-ec2-com-pipeline/**'
+      - 'lab/02-ec2-com-pipeline/**'
       - '.github/workflows/terraform-cd.yml'
   workflow_dispatch:
     inputs:
-      ambiente:
-        description: 'Ambiente alvo'
-        type: choice
-        options: [dev, prod]
-        default: dev
       justificativa:
-        description: 'Por que este apply (obrigatório em prod)'
+        description: 'Por que este apply (obrigatório na main, que é prod)'
         type: string
         default: ''
 
 concurrency:
-  # Um apply por ambiente de cada vez. Sem cancelar no meio: apply cancelado
-  # deixa estado e realidade em desacordo.
-  group: cd-${{ inputs.ambiente || 'dev' }}
+  # Um apply por ambiente de cada vez, sem cancelar no meio: apply cancelado
+  # deixa estado e realidade em desacordo. Branch e ambiente são 1 para 1.
+  group: cd-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  TF_VERSION: '1.17.2'
-  DIR: 02-ec2-com-pipeline
+  TF_DIR: lab/02-ec2-com-pipeline
+  TF_VERSION: '1.14.5'
+  AWS_REGION: 'us-east-1'
+  # main → prod, qualquer outra → dev. Branch fora de main/dev para no
+  # "Validate inputs", antes de tocar na AWS.
+  ENV_NAME: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+  TFVARS_PATH: envs/${{ github.ref_name == 'main' && 'prod' || 'dev' }}/terraform.tfvars
+  BACKEND_PATH: envs/${{ github.ref_name == 'main' && 'prod' || 'dev' }}/backend.hcl
+  # Texto livre vai por variável de ambiente, nunca interpolado no script.
+  JUSTIFICATIVA: ${{ inputs.justificativa }}
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # 1 · calcula e guarda o plano
-  # ---------------------------------------------------------------------------
-  plano:
-    name: Plano
+  # ===========================================================================
+  # Job 1: Terraform Plan
+  # ===========================================================================
+  plan:
+    name: Plan (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
     outputs:
-      ambiente: ${{ steps.alvo.outputs.ambiente }}
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+      plan_summary: ${{ steps.stats.outputs.summary }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
 
-      - name: Resolver o ambiente alvo
-        id: alvo
+      - name: Validate inputs
         run: |
-          AMB="${{ inputs.ambiente || 'dev' }}"
-          echo "ambiente=$AMB" >> "$GITHUB_OUTPUT"
-          echo "AMBIENTE=$AMB" >> "$GITHUB_ENV"
-          echo "::notice title=Ambiente::$AMB"
+          case "$GITHUB_REF_NAME" in
+            main|dev) ;;
+            *) echo "::error title=Branch sem ambiente::Só main (prod) e dev (dev) têm ambiente. Esta execução está em '${GITHUB_REF_NAME}'."; exit 1 ;;
+          esac
+          for f in "$TFVARS_PATH" "$BACKEND_PATH"; do
+            if [[ ! -f "$f" ]]; then
+              echo "::error::Arquivo não encontrado: ${TF_DIR}/${f}"
+              exit 1
+            fi
+          done
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$ENV_NAME" == "prod" && -z "${JUSTIFICATIVA// /}" ]]; then
+            echo "::error title=Falta justificativa::Apply manual em prod exige justificativa."
+            exit 1
+          fi
+          echo "::notice title=Ambiente::${ENV_NAME}"
 
-      - name: Exigir justificativa em prod
-        if: >-
-          github.event_name == 'workflow_dispatch' &&
-          inputs.ambiente == 'prod' &&
-          inputs.justificativa == ''
-        run: |
-          echo "::error title=Falta justificativa::Apply manual em prod exige justificativa."
-          exit 1
-
-      - uses: aws-actions/configure-aws-credentials@v4
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: us-east-1
+          aws-region: ${{ env.AWS_REGION }}
 
-      - uses: hashicorp/setup-terraform@v3
+      - name: Verify AWS identity
+        run: |
+          IDENTITY=$(aws sts get-caller-identity --output json)
+          echo "AWS Identity: $(echo "$IDENTITY" | jq -r '.Arn')"
+          echo "Account: $(echo "$IDENTITY" | jq -r '.Account')"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: terraform init
-        working-directory: ${{ env.DIR }}
-        run: |
-          terraform init -input=false -no-color \
-            -backend-config="envs/${AMBIENTE}/backend.hcl" \
-            -backend-config="bucket=${{ secrets.TF_BACKEND_BUCKET }}"
+      - name: Cache Terraform providers
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.terraform.d/plugin-cache
+            **/.terraform/providers
+          key: tf-providers-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl') }}
+          restore-keys: tf-providers-${{ runner.os }}-
 
-      - name: terraform plan
-        working-directory: ${{ env.DIR }}
+      - name: Configure Terraform plugin cache
         run: |
-          terraform plan -no-color -input=false \
-            -var-file="envs/${AMBIENTE}/terraform.tfvars" \
-            -out=tfplan.bin
+          mkdir -p ~/.terraform.d/plugin-cache
+          echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
 
-      # O resumo do job mostra o plano em texto, para quem vai aprovar.
-      - name: Resumo do plano
-        working-directory: ${{ env.DIR }}
+      - name: Terraform Init
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+        run: |
+          terraform init \
+            -backend-config="$BACKEND_PATH" \
+            -backend-config="bucket=${TF_BACKEND_BUCKET}" \
+            -reconfigure -input=false -no-color
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan \
+            -var-file="$TFVARS_PATH" \
+            -out=tfplan \
+            -detailed-exitcode -input=false -no-color 2>&1 | tee plan_output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          case $EXIT_CODE in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "has_changes=false" >> "$GITHUB_OUTPUT"; exit 1 ;;
+            2) echo "has_changes=true"  >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Extract plan statistics
+        id: stats
+        if: always()
+        run: |
+          if [[ ! -f plan_output.txt ]]; then
+            echo "summary=Plan falhou" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          ADDED=$(grep -oP '\d+(?= to add)' plan_output.txt | tail -1 || echo 0)
+          CHANGED=$(grep -oP '\d+(?= to change)' plan_output.txt | tail -1 || echo 0)
+          DESTROYED=$(grep -oP '\d+(?= to destroy)' plan_output.txt | tail -1 || echo 0)
+          echo "summary=+${ADDED:-0} ~${CHANGED:-0} -${DESTROYED:-0}" >> "$GITHUB_OUTPUT"
+          if [[ "${DESTROYED:-0}" -gt 0 && "$ENV_NAME" == "prod" ]]; then
+            echo "::warning::⚠️ Plan inclui ${DESTROYED} destruições em PRODUÇÃO!"
+          fi
+
+      - name: Generate plan summary
+        if: always()
         run: |
           {
-            echo "## Plano do ambiente \`${AMBIENTE}\`"
-            echo '```terraform'
-            terraform show -no-color tfplan.bin | tail -c 50000
+            echo "### 📋 Terraform Plan — \`${ENV_NAME}\`"
+            echo ""
+            if [[ -f plan_output.txt ]]; then
+              ADDED=$(grep -oP '\d+(?= to add)' plan_output.txt | tail -1 || echo 0)
+              CHANGED=$(grep -oP '\d+(?= to change)' plan_output.txt | tail -1 || echo 0)
+              DESTROYED=$(grep -oP '\d+(?= to destroy)' plan_output.txt | tail -1 || echo 0)
+              echo "| Ação | Qtd |"
+              echo "|------|-----|"
+              echo "| ➕ Add | **${ADDED:-0}** |"
+              echo "| 🔄 Change | **${CHANGED:-0}** |"
+              echo "| 🔴 Destroy | **${DESTROYED:-0}** |"
+              echo ""
+              echo "<details><summary>Ver plano completo</summary>"
+              echo '```hcl'
+              cat plan_output.txt
+              echo '```'
+              echo "</details>"
+            else
+              echo "❌ Plan falhou."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload plan artifact
+        if: steps.plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: tfplan-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: |
+            ${{ env.TF_DIR }}/tfplan
+            ${{ env.TF_DIR }}/plan_output.txt
+          retention-days: 1
+
+  # ===========================================================================
+  # Job 2: Terraform Apply
+  # ===========================================================================
+  apply:
+    name: Apply (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: plan
+    if: needs.plan.outputs.has_changes == 'true'
+    environment: deploy-${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: |
+          IDENTITY=$(aws sts get-caller-identity --output json)
+          echo "AWS Identity: $(echo "$IDENTITY" | jq -r '.Arn')"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Cache Terraform providers
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.terraform.d/plugin-cache
+            **/.terraform/providers
+          key: tf-providers-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl') }}
+          restore-keys: tf-providers-${{ runner.os }}-
+
+      - name: Configure Terraform plugin cache
+        run: |
+          mkdir -p ~/.terraform.d/plugin-cache
+          echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
+
+      - name: Terraform Init
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+        run: |
+          terraform init \
+            -backend-config="$BACKEND_PATH" \
+            -backend-config="bucket=${TF_BACKEND_BUCKET}" \
+            -reconfigure -input=false -no-color
+
+      - name: Download plan artifact
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: tfplan-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: ${{ env.TF_DIR }}
+
+      - name: Backup current state
+        id: backup
+        run: |
+          BACKUP_FILE="state-backup-${ENV_NAME}-$(date -u '+%Y%m%d-%H%M%S').json"
+          terraform state pull > "$BACKUP_FILE" 2>/dev/null || true
+          if [[ -s "$BACKUP_FILE" ]]; then
+            echo "backup_file=$BACKUP_FILE" >> "$GITHUB_OUTPUT"
+          else
+            echo "backup_file=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload state backup
+        if: steps.backup.outputs.backup_file != ''
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: state-backup-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: ${{ env.TF_DIR }}/${{ steps.backup.outputs.backup_file }}
+          retention-days: 90
+
+      # O tfplan salvo já carrega as variáveis: sem -var-file aqui.
+      - name: Terraform Apply
+        id: apply
+        run: |
+          echo "══════════════════════════════════════════════════"
+          echo "  🚀 TERRAFORM APPLY — ${ENV_NAME}"
+          echo "  Aprovado: ${GITHUB_ACTOR}"
+          echo "══════════════════════════════════════════════════"
+
+          set +e
+          terraform apply -auto-approve -input=false -no-color tfplan 2>&1 | tee apply_output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          echo "exitcode=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          if [[ "$EXIT_CODE" != "0" ]]; then exit 1; fi
+
+      - name: Apply summary
+        if: always()
+        run: |
+          EXIT="${{ steps.apply.outputs.exitcode }}"
+          STATUS=$([[ "$EXIT" == "0" ]] && echo "✅ Sucesso" || echo "❌ Falhou")
+          {
+            echo "### 🚀 Apply — \`${ENV_NAME}\` — $STATUS"
+            echo ""
+            echo "| Campo | Valor |"
+            echo "|-------|-------|"
+            echo "| Ambiente | \`${ENV_NAME}\` |"
+            echo "| Aprovado | \`${GITHUB_ACTOR}\` |"
+            echo "| Commit | \`${GITHUB_SHA}\` |"
+            if [[ -n "$JUSTIFICATIVA" ]]; then
+              echo "| Justificativa | ${JUSTIFICATIVA} |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload apply output
+        if: always()
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: apply-output-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: ${{ env.TF_DIR }}/apply_output.txt
+          retention-days: 90
+
+      - name: Terraform Outputs
+        if: steps.apply.outputs.exitcode == '0'
+        run: |
+          {
+            echo "### 📤 Terraform Outputs"
+            echo '```json'
+            terraform output -json -no-color 2>/dev/null || echo '{}'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tfplan-${{ steps.alvo.outputs.ambiente }}
-          path: ${{ env.DIR }}/tfplan.bin
-          retention-days: 5
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------------------
-  # 2 · aplica exatamente aquele plano
-  # ---------------------------------------------------------------------------
-  aplicacao:
-    name: Aplicação
-    needs: plano
+  # ===========================================================================
+  # Job 3: Post-Apply Verification
+  # ===========================================================================
+  verify:
+    name: Verify (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    # O portão. Configure em Settings > Environments > dev|prod e marque
-    # "Required reviewers" para o apply esperar aprovação humana.
-    environment: ${{ needs.plano.outputs.ambiente }}
+    timeout-minutes: 10
+    needs: apply
+    if: always() && needs.apply.result == 'success'
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: tfplan-${{ needs.plano.outputs.ambiente }}
-          path: ${{ env.DIR }}
-
-      - uses: aws-actions/configure-aws-credentials@v4
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: us-east-1
+          aws-region: ${{ env.AWS_REGION }}
 
-      - uses: hashicorp/setup-terraform@v3
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: terraform init
-        working-directory: ${{ env.DIR }}
-        env:
-          AMBIENTE: ${{ needs.plano.outputs.ambiente }}
+      - name: Configure Terraform plugin cache
         run: |
-          terraform init -input=false -no-color \
-            -backend-config="envs/${AMBIENTE}/backend.hcl" \
-            -backend-config="bucket=${{ secrets.TF_BACKEND_BUCKET }}"
+          mkdir -p ~/.terraform.d/plugin-cache
+          echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
 
-      # Sem -var-file e sem -auto-approve: o plano salvo já carrega tudo.
-      - name: terraform apply do plano revisado
-        working-directory: ${{ env.DIR }}
-        run: terraform apply -no-color -input=false tfplan.bin
+      - name: Terraform Init
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+        run: |
+          terraform init \
+            -backend-config="$BACKEND_PATH" \
+            -backend-config="bucket=${TF_BACKEND_BUCKET}" \
+            -reconfigure -input=false -no-color
 
-      - name: Mostrar os outputs
-        working-directory: ${{ env.DIR }}
+      - name: Post-apply drift check
+        id: verify_plan
+        run: |
+          set +e
+          terraform plan \
+            -var-file="$TFVARS_PATH" \
+            -detailed-exitcode -input=false -no-color 2>&1 | tee verify_output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          case $EXIT_CODE in
+            0) echo "clean=true"  >> "$GITHUB_OUTPUT" ;;
+            2) echo "clean=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "clean=error" >> "$GITHUB_OUTPUT"; exit 1 ;;
+          esac
+
+      - name: Smoke tests
+        if: hashFiles(format('{0}/scripts/smoke-test.sh', env.TF_DIR)) != ''
+        run: |
+          chmod +x scripts/smoke-test.sh
+          ./scripts/smoke-test.sh "$ENV_NAME"
+
+      - name: Verification summary
+        if: always()
+        run: |
+          CLEAN="${{ steps.verify_plan.outputs.clean }}"
+          STATUS=$([[ "$CLEAN" == "true" ]] && echo "✅ Limpo" || echo "⚠️ Drift detectado")
+          echo "### 🔎 Verify — \`${ENV_NAME}\` — $STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+  # ===========================================================================
+  # Job 4: Notify Failure
+  # ===========================================================================
+  notify-failure:
+    name: Notify Failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [plan, apply]
+    if: always() && (needs.plan.result == 'failure' || needs.apply.result == 'failure')
+
+    steps:
+      - name: Failure summary
         run: |
           {
-            echo "## Aplicado em \`${{ needs.plano.outputs.ambiente }}\`"
-            echo '```'
-            terraform output -no-color || true
-            echo '```'
+            echo "### 🚨 Deploy Failed — \`${ENV_NAME}\`"
+            echo ""
+            echo "| Job | Resultado |"
+            echo "|-----|-----------|"
+            echo "| Plan  | \`${{ needs.plan.result }}\` |"
+            echo "| Apply | \`${{ needs.apply.result }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

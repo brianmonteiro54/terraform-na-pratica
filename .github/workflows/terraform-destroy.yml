@@ -1,92 +1,368 @@
 # =============================================================================
-# Destroy · com atrito de propósito
+# Terraform Destroy · lab/02-ec2-com-pipeline
 # =============================================================================
-# destroy é a palavra que não se digita sem pensar. Esta pipeline só roda na
-# mão, exige o nome do ambiente digitado por extenso e passa pelo mesmo portão
-# de aprovação do apply.
+# Versão direta do terraform-destroy.yml do brianmonteiro54/devops-template,
+# sem workflow_call. Atrito de propósito: só roda na mão, exige o nome do
+# ambiente digitado por extenso e passa pelo environment destroy-<amb>, que
+# pode exigir aprovação (Settings > Environments > Required reviewers).
+#
+# A branch escolhida em "Use workflow from" decide o ambiente, como no CD:
+# main destrói prod, dev destrói dev. Outras branches são recusadas.
 #
 # Para o laboratório ela é útil de verdade: EC2 ligada em conta de estudante
 # consome crédito. Rode ao final da aula.
 # =============================================================================
----
 name: Terraform Destroy
-run-name: "Destroy · ${{ inputs.ambiente }} (por ${{ github.actor }})"
+run-name: "Destroy · ${{ github.ref_name == 'main' && 'prod' || 'dev' }} (por ${{ github.actor }})"
 
 on:
   workflow_dispatch:
     inputs:
-      ambiente:
-        description: 'Ambiente a destruir'
-        type: choice
-        options: [dev, prod]
-        default: dev
       confirmacao:
-        description: 'Digite o nome do ambiente para confirmar'
+        description: 'Digite o ambiente desta branch para confirmar (main = prod, dev = dev)'
         type: string
         required: true
+      justificativa:
+        description: 'Por que destruir'
+        type: string
+        required: true
+      alvos:
+        description: 'Opcional: endereços separados por vírgula (vazio = tudo)'
+        type: string
+        default: ''
+      pular_backup:
+        description: 'Não salvar backup do state antes de destruir'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  TF_VERSION: '1.17.2'
-  DIR: 02-ec2-com-pipeline
+  TF_DIR: lab/02-ec2-com-pipeline
+  TF_VERSION: '1.14.5'
+  AWS_REGION: 'us-east-1'
+  # main → prod, qualquer outra → dev. Branch fora de main/dev para no
+  # "Validate inputs", antes de tocar na AWS.
+  ENV_NAME: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+  TFVARS_PATH: envs/${{ github.ref_name == 'main' && 'prod' || 'dev' }}/terraform.tfvars
+  BACKEND_PATH: envs/${{ github.ref_name == 'main' && 'prod' || 'dev' }}/backend.hcl
+  # Texto livre vai por variável de ambiente, nunca interpolado no script.
+  JUSTIFICATIVA: ${{ inputs.justificativa }}
+  ALVOS: ${{ inputs.alvos }}
 
 jobs:
-  destroy:
-    name: Destruir ${{ inputs.ambiente }}
+  # ===========================================================================
+  # Job 1: Destroy Plan
+  # ===========================================================================
+  destroy-plan:
+    name: Destroy Plan (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
-    # Mesmo portão do apply: aprovação humana se o environment exigir.
-    environment: ${{ inputs.ambiente }}
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
 
     steps:
-      - name: Conferir a confirmação digitada
-        if: inputs.confirmacao != inputs.ambiente
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Validate inputs
+        env:
+          CONFIRMACAO: ${{ inputs.confirmacao }}
         run: |
-          echo "::error title=Confirmação errada::Digite exatamente '${{ inputs.ambiente }}' para destruir."
-          exit 1
+          case "$GITHUB_REF_NAME" in
+            main|dev) ;;
+            *) echo "::error title=Branch sem ambiente::Só main (prod) e dev (dev) têm ambiente. Esta execução está em '${GITHUB_REF_NAME}'."; exit 1 ;;
+          esac
+          if [[ "$CONFIRMACAO" != "$ENV_NAME" ]]; then
+            echo "::error title=Confirmação errada::A branch ${GITHUB_REF_NAME} destrói '${ENV_NAME}'. Digite exatamente '${ENV_NAME}' para confirmar."
+            exit 1
+          fi
+          for f in "$TFVARS_PATH" "$BACKEND_PATH"; do
+            if [[ ! -f "$f" ]]; then
+              echo "::error::Arquivo não encontrado: ${TF_DIR}/${f}"
+              exit 1
+            fi
+          done
 
-      - uses: actions/checkout@v4
-
-      - uses: aws-actions/configure-aws-credentials@v4
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: us-east-1
+          aws-region: ${{ env.AWS_REGION }}
 
-      - uses: hashicorp/setup-terraform@v3
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity --output json | jq -r '.Arn'
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: terraform init
-        working-directory: ${{ env.DIR }}
-        env:
-          AMBIENTE: ${{ inputs.ambiente }}
-        run: |
-          terraform init -input=false -no-color \
-            -backend-config="envs/${AMBIENTE}/backend.hcl" \
-            -backend-config="bucket=${{ secrets.TF_BACKEND_BUCKET }}"
+      - name: Cache Terraform providers
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.terraform.d/plugin-cache
+            **/.terraform/providers
+          key: tf-providers-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl') }}
+          restore-keys: tf-providers-${{ runner.os }}-
 
-      # Primeiro o plano de destruição, para o log registrar o que vai sair.
-      - name: Plano de destruição
-        working-directory: ${{ env.DIR }}
-        env:
-          AMBIENTE: ${{ inputs.ambiente }}
+      - name: Configure Terraform plugin cache
         run: |
-          terraform plan -destroy -no-color -input=false \
-            -var-file="envs/${AMBIENTE}/terraform.tfvars" \
-            -out=tfdestroy.bin
+          mkdir -p ~/.terraform.d/plugin-cache
+          echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
+
+      - name: Terraform Init
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+        run: |
+          terraform init \
+            -backend-config="$BACKEND_PATH" \
+            -backend-config="bucket=${TF_BACKEND_BUCKET}" \
+            -reconfigure -input=false -no-color
+
+      # Cada alvo vira um argumento -target separado. O espaço em volta é
+      # removido com sed, não com xargs: o xargs come as aspas de endereços
+      # como aws_x.y["http"].
+      - name: Terraform Destroy Plan
+        id: plan
+        run: |
+          TARGET_ARGS=()
+          if [[ -n "${ALVOS// /}" ]]; then
+            IFS=',' read -ra RESOURCES <<< "$ALVOS"
+            for res in "${RESOURCES[@]}"; do
+              res=$(sed -E 's/^[[:space:]]+|[[:space:]]+$//g' <<< "$res")
+              if [[ -n "$res" ]]; then
+                TARGET_ARGS+=("-target=${res}")
+              fi
+            done
+          fi
+
+          set +e
+          terraform plan -destroy \
+            -var-file="$TFVARS_PATH" \
+            "${TARGET_ARGS[@]}" \
+            -out=tfplan-destroy \
+            -detailed-exitcode -input=false -no-color 2>&1 | tee destroy_plan_output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          case $EXIT_CODE in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "has_changes=false" >> "$GITHUB_OUTPUT"; exit 1 ;;
+            2) echo "has_changes=true"  >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Destroy plan summary
+        if: always()
+        run: |
           {
-            echo "## Vai destruir em \`${AMBIENTE}\`"
-            echo '```terraform'
-            terraform show -no-color tfdestroy.bin | tail -c 40000
-            echo '```'
+            echo "### 🗑️ Destroy Plan — \`${ENV_NAME}\`"
+            echo "> **Razão:** ${JUSTIFICATIVA}"
+            if [[ -n "${ALVOS// /}" ]]; then
+              echo "> **Targets:** \`${ALVOS}\`"
+            fi
+            if [[ -f destroy_plan_output.txt ]]; then
+              DESTROYED=$(grep -oP '\d+(?= to destroy)' destroy_plan_output.txt | tail -1 || echo 0)
+              echo ""
+              echo "⚠️ **${DESTROYED:-0} recurso(s) serão destruídos**"
+              echo ""
+              echo "<details><summary>Ver plano</summary>"
+              echo '```hcl'
+              cat destroy_plan_output.txt
+              echo '```'
+              echo "</details>"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: terraform apply do plano de destruição
-        working-directory: ${{ env.DIR }}
-        run: terraform apply -no-color -input=false tfdestroy.bin
+      - name: Upload destroy plan artifact
+        if: steps.plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: tfplan-destroy-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: |
+            ${{ env.TF_DIR }}/tfplan-destroy
+            ${{ env.TF_DIR }}/destroy_plan_output.txt
+          retention-days: 1
+
+  # ===========================================================================
+  # Job 2: Terraform Destroy
+  # ===========================================================================
+  destroy:
+    name: Destroy (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: destroy-plan
+    if: needs.destroy-plan.outputs.has_changes == 'true'
+    environment: destroy-${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Cache Terraform providers
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.terraform.d/plugin-cache
+            **/.terraform/providers
+          key: tf-providers-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl') }}
+          restore-keys: tf-providers-${{ runner.os }}-
+
+      - name: Configure Terraform plugin cache
+        run: |
+          mkdir -p ~/.terraform.d/plugin-cache
+          echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
+
+      - name: Terraform Init
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+        run: |
+          terraform init \
+            -backend-config="$BACKEND_PATH" \
+            -backend-config="bucket=${TF_BACKEND_BUCKET}" \
+            -reconfigure -input=false -no-color
+
+      - name: Backup current state
+        id: backup
+        if: ${{ !inputs.pular_backup }}
+        run: |
+          BACKUP="state-pre-destroy-${ENV_NAME}-$(date -u '+%Y%m%d-%H%M%S').json"
+          terraform state pull > "$BACKUP" 2>/dev/null || true
+          if [[ -s "$BACKUP" ]]; then
+            echo "backup_file=$BACKUP" >> "$GITHUB_OUTPUT"
+          else
+            echo "backup_file=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload state backup
+        if: steps.backup.outputs.backup_file != ''
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: state-pre-destroy-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: ${{ env.TF_DIR }}/${{ steps.backup.outputs.backup_file }}
+          retention-days: 90
+
+      - name: Download destroy plan artifact
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: tfplan-destroy-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: ${{ env.TF_DIR }}
+
+      - name: Terraform Destroy
+        id: destroy
+        run: |
+          echo "══════════════════════════════════════════════════"
+          echo "  🗑️  DESTROY — ${ENV_NAME}"
+          echo "  Aprovado: ${GITHUB_ACTOR}"
+          echo "  Razão: ${JUSTIFICATIVA}"
+          echo "══════════════════════════════════════════════════"
+
+          set +e
+          terraform apply -auto-approve -input=false -no-color tfplan-destroy 2>&1 | tee destroy_output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          echo "exitcode=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          if [[ "$EXIT_CODE" != "0" ]]; then exit 1; fi
+
+      - name: Destroy summary
+        if: always()
+        run: |
+          EXIT="${{ steps.destroy.outputs.exitcode }}"
+          STATUS=$([[ "$EXIT" == "0" ]] && echo "✅ Concluído" || echo "❌ Falhou")
+          {
+            echo "### 🗑️ Destroy — \`${ENV_NAME}\` — $STATUS"
+            echo ""
+            echo "| Campo | Valor |"
+            echo "|-------|-------|"
+            echo "| Aprovado | \`${GITHUB_ACTOR}\` |"
+            echo "| Razão | ${JUSTIFICATIVA} |"
+            if [[ "$EXIT" != "0" ]]; then
+              echo ""
+              echo "⚠️ **Destroy pode ter sido parcial. Verifique o state!**"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload destroy output
+        if: always()
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: destroy-output-${{ env.ENV_NAME }}-${{ github.sha }}
+          path: ${{ env.TF_DIR }}/destroy_output.txt
+          retention-days: 90
+
+  # ===========================================================================
+  # Job 3: Post-Destroy Verification
+  # ===========================================================================
+  verify:
+    name: Verify (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: destroy
+    if: always() && needs.destroy.result == 'success'
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Configure Terraform plugin cache
+        run: |
+          mkdir -p ~/.terraform.d/plugin-cache
+          echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
+
+      - name: Terraform Init
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+        run: |
+          terraform init \
+            -backend-config="$BACKEND_PATH" \
+            -backend-config="bucket=${TF_BACKEND_BUCKET}" \
+            -reconfigure -input=false -no-color
+
+      - name: Verify state is clean
+        run: |
+          RESOURCES=$(terraform state list 2>/dev/null | wc -l)
+          if [[ "$RESOURCES" -eq 0 ]]; then
+            echo "✅ State vazio — todos os recursos destruídos."
+          else
+            echo "::warning::⚠️ Ainda existem $RESOURCES recurso(s) no state!"
+            terraform state list
+          fi
