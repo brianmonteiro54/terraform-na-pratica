@@ -13,6 +13,8 @@
 #   Terraform Docs       injeta inputs/outputs no README do lab
 #   CI Gate              junta os resultados
 #
+# Em main e dev, quando este CI termina verde, o terraform-cd.yml aplica.
+#
 # Branch e ambiente, como no template: main é prod, dev é dev. No PR vale a
 # branch de destino (PR para main planeja prod); em push e na execução
 # manual, a própria branch.
@@ -29,12 +31,14 @@ on:
     paths:
       - 'lab/02-ec2-com-pipeline/**'
       - '.github/workflows/terraform-ci.yml'
-  # main e dev ficam de fora: o push nelas é o deploy (terraform-cd.yml).
+      - '.github/workflows/terraform-cd.yml'
+  # Em main e dev, este CI verde (de push ou execução manual) dispara o
+  # terraform-cd.yml. Mudança no CD também passa por aqui antes de valer.
   push:
-    branches-ignore: [main, dev]
     paths:
       - 'lab/02-ec2-com-pipeline/**'
       - '.github/workflows/terraform-ci.yml'
+      - '.github/workflows/terraform-cd.yml'
   workflow_dispatch:
 
 concurrency:

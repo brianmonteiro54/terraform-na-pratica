@@ -4,13 +4,19 @@
 # Versão direta do terraform-cd.yml do brianmonteiro54/devops-template, sem
 # workflow_call.
 #
-# A branch decide o ambiente, como no template:
+# Roda depois do Terraform CI, e a branch decide o ambiente, como no template:
 #
-#   push em main     aplica prod
-#   push em dev      aplica dev
-#   Run workflow     o ambiente da branch escolhida em "Use workflow from"
-#                    (na main, exige justificativa). Outras branches são
-#                    recusadas.
+#   CI verde em main   aplica prod
+#   CI verde em dev    aplica dev
+#   Run workflow       o ambiente da branch escolhida em "Use workflow from"
+#                      (na main, exige justificativa). Outras branches são
+#                      recusadas.
+#
+# CI vermelho, cancelado ou de pull request não faz deploy. O deploy usa o
+# commit exato que o CI validou (workflow_run.head_sha).
+#
+# Detalhe do workflow_run: o GitHub usa a versão deste arquivo que está na
+# main, mesmo quando o CI que terminou foi o da dev.
 #
 #   Plan     terraform plan -out=tfplan, guardado como artefato
 #   Apply    baixa aquele tfplan e aplica, depois do environment deploy-<amb>
@@ -18,18 +24,17 @@
 #
 # O portão de aprovação mora em Settings > Environments > deploy-dev e
 # deploy-prod > Required reviewers. Sem isso o apply roda sozinho.
-#
-# A detecção de drift fica no terraform-drift.yml.
 # =============================================================================
 name: Terraform CD
-run-name: "CD · ${{ github.ref_name == 'main' && 'prod' || 'dev' }} (${{ github.event_name }} em ${{ github.ref_name }})"
+run-name: "CD · ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }} (${{ github.event_name == 'workflow_run' && 'após o CI' || 'manual' }} em ${{ github.event.workflow_run.head_branch || github.ref_name }})"
 
 on:
-  push:
+  # O CI roda nos pushes de main e dev, inclusive mudanças neste arquivo
+  # (paths do terraform-ci.yml).
+  workflow_run:
+    workflows: [Terraform CI]
+    types: [completed]
     branches: [main, dev]
-    paths:
-      - 'lab/02-ec2-com-pipeline/**'
-      - '.github/workflows/terraform-cd.yml'
   workflow_dispatch:
     inputs:
       justificativa:
@@ -40,7 +45,7 @@ on:
 concurrency:
   # Um apply por ambiente de cada vez, sem cancelar no meio: apply cancelado
   # deixa estado e realidade em desacordo. Branch e ambiente são 1 para 1.
-  group: cd-${{ github.ref_name }}
+  group: cd-${{ github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -51,11 +56,16 @@ env:
   TF_DIR: lab/02-ec2-com-pipeline
   TF_VERSION: '1.14.5'
   AWS_REGION: 'us-east-1'
+  # Branch e commit do deploy. No workflow_run eles vêm do CI que terminou
+  # (github.ref_name aqui seria sempre a main); na execução manual, da branch
+  # escolhida.
+  DEPLOY_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
   # main → prod, qualquer outra → dev. Branch fora de main/dev para no
   # "Validate inputs", antes de tocar na AWS.
-  ENV_NAME: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
-  TFVARS_PATH: envs/${{ github.ref_name == 'main' && 'prod' || 'dev' }}/terraform.tfvars
-  BACKEND_PATH: envs/${{ github.ref_name == 'main' && 'prod' || 'dev' }}/backend.hcl
+  ENV_NAME: ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }}
+  TFVARS_PATH: envs/${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }}/terraform.tfvars
+  BACKEND_PATH: envs/${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }}/backend.hcl
   # Texto livre vai por variável de ambiente, nunca interpolado no script.
   JUSTIFICATIVA: ${{ inputs.justificativa }}
 
@@ -64,7 +74,15 @@ jobs:
   # Job 1: Terraform Plan
   # ===========================================================================
   plan:
-    name: Plan (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    name: Plan (${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }})
+    # Depois do CI, só segue execução que passou, veio de push ou de execução
+    # manual e é deste repositório. PR não faz deploy, nem PR de fork com uma
+    # branch chamada main ou dev.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -77,12 +95,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
 
       - name: Validate inputs
         run: |
-          case "$GITHUB_REF_NAME" in
+          case "$DEPLOY_BRANCH" in
             main|dev) ;;
-            *) echo "::error title=Branch sem ambiente::Só main (prod) e dev (dev) têm ambiente. Esta execução está em '${GITHUB_REF_NAME}'."; exit 1 ;;
+            *) echo "::error title=Branch sem ambiente::Só main (prod) e dev (dev) têm ambiente. Esta execução é da branch '${DEPLOY_BRANCH}'."; exit 1 ;;
           esac
           for f in "$TFVARS_PATH" "$BACKEND_PATH"; do
             if [[ ! -f "$f" ]]; then
@@ -199,7 +219,7 @@ jobs:
         if: steps.plan.outputs.has_changes == 'true'
         uses: actions/upload-artifact@v6.0.0
         with:
-          name: tfplan-${{ env.ENV_NAME }}-${{ github.sha }}
+          name: tfplan-${{ env.ENV_NAME }}-${{ env.DEPLOY_SHA }}
           path: |
             ${{ env.TF_DIR }}/tfplan
             ${{ env.TF_DIR }}/plan_output.txt
@@ -209,12 +229,12 @@ jobs:
   # Job 2: Terraform Apply
   # ===========================================================================
   apply:
-    name: Apply (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    name: Apply (${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: plan
     if: needs.plan.outputs.has_changes == 'true'
-    environment: deploy-${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    environment: deploy-${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }}
     defaults:
       run:
         working-directory: ${{ env.TF_DIR }}
@@ -222,6 +242,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6.0.0
@@ -268,7 +290,7 @@ jobs:
       - name: Download plan artifact
         uses: actions/download-artifact@v7.0.0
         with:
-          name: tfplan-${{ env.ENV_NAME }}-${{ github.sha }}
+          name: tfplan-${{ env.ENV_NAME }}-${{ env.DEPLOY_SHA }}
           path: ${{ env.TF_DIR }}
 
       - name: Backup current state
@@ -286,7 +308,7 @@ jobs:
         if: steps.backup.outputs.backup_file != ''
         uses: actions/upload-artifact@v6.0.0
         with:
-          name: state-backup-${{ env.ENV_NAME }}-${{ github.sha }}
+          name: state-backup-${{ env.ENV_NAME }}-${{ env.DEPLOY_SHA }}
           path: ${{ env.TF_DIR }}/${{ steps.backup.outputs.backup_file }}
           retention-days: 90
 
@@ -317,7 +339,7 @@ jobs:
             echo "|-------|-------|"
             echo "| Ambiente | \`${ENV_NAME}\` |"
             echo "| Aprovado | \`${GITHUB_ACTOR}\` |"
-            echo "| Commit | \`${GITHUB_SHA}\` |"
+            echo "| Commit | \`${DEPLOY_SHA}\` |"
             if [[ -n "$JUSTIFICATIVA" ]]; then
               echo "| Justificativa | ${JUSTIFICATIVA} |"
             fi
@@ -327,7 +349,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6.0.0
         with:
-          name: apply-output-${{ env.ENV_NAME }}-${{ github.sha }}
+          name: apply-output-${{ env.ENV_NAME }}-${{ env.DEPLOY_SHA }}
           path: ${{ env.TF_DIR }}/apply_output.txt
           retention-days: 90
 
@@ -345,7 +367,7 @@ jobs:
   # Job 3: Post-Apply Verification
   # ===========================================================================
   verify:
-    name: Verify (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    name: Verify (${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'prod' || 'dev' }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: apply
@@ -357,6 +379,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6.0.0
